@@ -13,6 +13,7 @@ export const VIEWS: ViewDef[] = [
   { id: "tasks", title: "Zadania", icon: "tasklist" },
   { id: "chats", title: "Rozmowy", icon: "comment-discussion" },
   { id: "containers", title: "Kontenery", icon: "package" },
+  { id: "sandboxes", title: "Sandboxy", icon: "vm" },
   { id: "sessions", title: "Sesje", icon: "history" },
   { id: "files", title: "Pliki", icon: "files" },
   { id: "settings", title: "Ustawienia", icon: "settings-gear" },

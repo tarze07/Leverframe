@@ -30,6 +30,38 @@ export function makeHome() {
   // It can load its saved sessions (conversations from the history are resumed).
   writeFileSync(join(bin, "claude-agent-acp"), '#!/bin/sh\nexec "$HOME/bin/fake-acp-agent" --load "$@"\n');
   chmodSync(join(bin, "claude-agent-acp"), 0o755);
+  // Fake Docker Sandboxes CLI (#129): one file per sandbox in $HOME/.sbx-fake ("agent status workspace").
+  mkdirSync(join(home, "sbx"), { recursive: true });
+  writeFileSync(
+    join(home, "sbx", "sbx"),
+    `#!/bin/sh
+state="$HOME/.sbx-fake"; mkdir -p "$state"
+echo "$*" >> "$HOME/sbx-calls.txt"
+case "$1" in
+  version) echo "sbx version 0.55.0 (e2e)" ;;
+  ls)
+    printf '['; sep=''
+    for f in "$state"/*; do
+      [ -f "$f" ] || continue
+      read -r agent status ws < "$f"
+      printf '%s{"name":"%s","agent":"%s","status":"%s","workspaces":["%s"]}' "$sep" "$(basename "$f")" "$agent" "$status" "$ws"; sep=','
+    done
+    printf ']\\n' ;;
+  create)
+    shift 2; name="$1"; shift
+    [ "$1" = "--clone" ] && shift
+    [ -f "$state/$name" ] && { echo "ERROR: sandbox '$name' already exists" >&2; exit 1; }
+    echo "Pulling agent image for $1..."; sleep 1
+    echo "Starting microVM..."; sleep 1
+    echo "$1 running $2" > "$state/$name"; echo "Sandbox $name created" ;;
+  stop) [ -f "$state/$2" ] || { echo "ERROR: sandbox '$2' not found" >&2; exit 1; }
+    read -r agent status ws < "$state/$2"; echo "$agent stopped $ws" > "$state/$2" ;;
+  rm) rm -f "$state/$3" ;;
+  *) echo "unknown command $1" >&2; exit 2 ;;
+esac
+`,
+  );
+  chmodSync(join(home, "sbx", "sbx"), 0o755);
   // PATH only via .bashrc – like nvm – to check that detection uses the login shell's PATH.
   writeFileSync(join(home, ".bashrc"), 'export PATH="$HOME/bin:$PATH"\n');
   writeFileSync(join(home, ".profile"), "[ -f ~/.bashrc ] && . ~/.bashrc\n");

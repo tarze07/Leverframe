@@ -927,6 +927,46 @@ describe("Leverframe", () => {
     await clickTab("(t) => t === 'README.md'");
     await app.waitFor("return document.activeElement?.classList.contains('inputarea') && !!document.activeElement.closest('[data-testid=monaco-container]')", 5_000);
   });
+
+  it("manages Docker Sandboxes with the sbx program: missing, create with progress, stop, remove (#129)", async () => {
+    const setting = (key, value) =>
+      app.exec(`return window.__TAURI_INTERNALS__.invoke('settings_update', { key: arguments[0], value: arguments[1] }).then(() => true)`, [key, value]);
+    const view = 'aside[aria-label="Sandboxy"]';
+    const text = () => app.exec(`return document.querySelector('${view}')?.innerText ?? ''`);
+    const refresh = () => app.exec(`document.querySelector('${view} button[aria-label="Odśwież"]').click()`);
+    const row = `${view} li[aria-label="Sandbox shop"]`;
+    try {
+      await setting("sbxPath", join(env.home, "nie-ma", "sbx"));
+      await showView("Sandboxy");
+      await refresh();
+      await app.waitFor(`return document.querySelector('${view}')?.innerText.includes('Nie znaleziono programu')`, 20_000);
+      assert.match(await text(), /docker-sbx/);
+
+      await setting("sbxPath", join(env.home, "sbx", "sbx"));
+      await refresh();
+      await app.waitFor(`return document.querySelector('${view}')?.innerText.includes('sbx version 0.55.0 (e2e)')`, 20_000);
+      assert.match(await text(), /Brak sandboksów/);
+
+      // The form suggests the project folder and its name.
+      await app.exec(`document.querySelector('${view} button[aria-label="Nowy sandbox…"]').click()`);
+      await app.waitFor(`return document.querySelector('${view} form[aria-label="Nowy sandbox"] input[aria-label="Nazwa"]')?.value === 'shop'`);
+      await app.exec(`document.querySelector('${view} form[aria-label="Nowy sandbox"] button[type=submit]').click()`);
+      await app.waitFor(`return document.querySelector('${view} li[aria-label="Tworzenie sandboksu shop"]')?.innerText.includes('Pulling agent image')`, 20_000);
+      await app.waitFor(`return document.querySelector('${row}')?.innerText.includes('działa')`, 20_000);
+      assert.match(await app.exec(`return document.querySelector('${row}').innerText`), /Claude Code · shop/);
+      const calls = () => readFileSync(join(env.home, "sbx-calls.txt"), "utf8");
+      assert.ok(calls().includes(`create --name shop claude ${env.project}\n`), calls());
+
+      await app.click(`${row} button`, "Zatrzymaj shop");
+      await app.waitFor(`return document.querySelector('${row}')?.innerText.includes('zatrzymany')`, 20_000);
+      await app.click(`${row} button`, "Usuń shop");
+      await app.click(`${row} [role=group] button`, "Usuń");
+      await app.waitFor(`return !document.querySelector('${row}')`, 20_000);
+      assert.ok(calls().includes("rm --force shop\n"), calls());
+    } finally {
+      await setting("sbxPath", "").catch(() => undefined);
+    }
+  });
 });
 
 /** Waits until settings.json has the value (the app saved it). */
