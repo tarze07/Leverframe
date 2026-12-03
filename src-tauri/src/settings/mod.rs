@@ -352,6 +352,11 @@ pub fn validate_setting(key: &str, value: &serde_json::Value) -> Result<(), Stri
             Ok(())
         }
         ("dockerPath", _) => Err("dockerPath: ścieżka programu docker (do 500 znaków)".into()),
+        // Path of the sbx CLI (Docker Sandboxes, #129); empty: `sbx` from PATH.
+        ("sbxPath", Value::String(s)) if s.len() <= 500 && !s.contains(['\n', '\r', '\0']) => {
+            Ok(())
+        }
+        ("sbxPath", _) => Err("sbxPath: ścieżka programu sbx (do 500 znaków)".into()),
         // How the Docker of SSH hosts is reached (D9, #89).
         ("dockerSshMode", Value::String(s)) if ["auto", "client", "ssh"].contains(&s.as_str()) => {
             Ok(())

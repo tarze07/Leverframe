@@ -125,6 +125,7 @@ export function allCommands(): AppCommand[] {
       },
     },
     { id: "view.chats", title: "Pokaż rozmowy", category: "Widok", run: () => showView("chats") },
+    { id: "view.sandboxes", title: "Pokaż sandboksy (Docker Sandboxes)", category: "Widok", run: () => showView("sandboxes") },
     { id: "view.containers", title: "Pokaż kontenery", category: "Widok", run: () => showView("containers") },
     { id: "view.sessions", title: "Pokaż sesje", category: "Widok", run: () => showView("sessions") },
     { id: "view.files", title: "Pokaż pliki", category: "Widok", run: () => showView("files") },

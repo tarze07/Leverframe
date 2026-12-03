@@ -8,6 +8,7 @@ import { ChatsView } from "../features/acp/ChatsView";
 import { ContainersView } from "../features/docker/ContainersView";
 import { FilesView } from "../features/files/FilesView";
 import { TasksView } from "../features/tasks/TasksView";
+import { SandboxesView } from "../features/sbx/SandboxesView";
 import { SettingsView } from "../features/settings/SettingsView";
 
 const VIEW_COMPONENTS: Record<ViewId, ComponentType> = {
@@ -16,6 +17,7 @@ const VIEW_COMPONENTS: Record<ViewId, ComponentType> = {
   tasks: TasksView,
   chats: ChatsView,
   containers: ContainersView,
+  sandboxes: SandboxesView,
   sessions: SessionsView,
   files: FilesView,
   settings: SettingsView,

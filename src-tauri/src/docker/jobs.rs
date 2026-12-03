@@ -96,11 +96,40 @@ impl DockerJobs {
         events: Arc<dyn JobEvents>,
     ) -> Result<u64, DockerError> {
         let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-        let mut command = docker.command(&refs);
-        if input.is_some() {
+        let command = docker.command(&refs);
+        let child = self.spawn(command, input.is_some(), |e| docker.spawn_error(e))?;
+        let docker = docker.clone();
+        Ok(self.follow(
+            child,
+            input,
+            move |tail, code| docker.classify(tail, code).to_string(),
+            events,
+        ))
+    }
+
+    /// Spawns a job's process (with its standard input piped when `input`).
+    pub fn spawn<E>(
+        &self,
+        mut command: std::process::Command,
+        input: bool,
+        spawn_error: impl FnOnce(std::io::Error) -> E,
+    ) -> Result<Child, E> {
+        if input {
             command.stdin(std::process::Stdio::piped());
         }
-        let mut child = command.spawn().map_err(|e| docker.spawn_error(e))?;
+        command.spawn().map_err(spawn_error)
+    }
+
+    /// Follows a spawned process as a job of any CLI (`docker`, `sbx`, …): its output and end go
+    /// to `events`, `classify` turns the error output's tail and exit code into the message.
+    /// Returns the job id (for `cancel`).
+    pub fn follow(
+        &self,
+        mut child: Child,
+        input: Option<Vec<u8>>,
+        classify: impl FnOnce(&str, Option<i32>) -> String + Send + 'static,
+        events: Arc<dyn JobEvents>,
+    ) -> u64 {
         if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
             std::thread::spawn(move || {
                 use std::io::Write;
@@ -108,7 +137,6 @@ impl DockerJobs {
                 let _ = stdin.write_all(&input);
             });
         }
-        let docker = docker.clone();
         let stdout = child.stdout.take().expect("piped stdout");
         let stderr = child.stderr.take().expect("piped stderr");
         let tail = Arc::new(Mutex::new(VecDeque::new()));
@@ -147,7 +175,7 @@ impl DockerJobs {
                         let tail: Vec<String> = tail.lock().unwrap().iter().cloned().collect();
                         JobEvent::Done {
                             ok: false,
-                            message: Some(docker.classify(&tail.join("\n"), s.code()).to_string()),
+                            message: Some(classify(&tail.join("\n"), s.code())),
                         }
                     }
                     Err(e) => JobEvent::Done {
@@ -158,7 +186,7 @@ impl DockerJobs {
             };
             events.emit(event);
         });
-        Ok(id)
+        id
     }
 
     /// Stops a job (its end arrives as `Done` with "Przerwano"). A finished job is ignored.

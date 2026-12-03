@@ -7,6 +7,7 @@ pub mod envpath;
 pub mod fs;
 pub mod profiles;
 pub mod pty;
+pub mod sbx;
 pub mod sessions;
 pub mod settings;
 pub mod startup;
@@ -117,6 +118,11 @@ pub fn run() {
             tasks::commands::tasks_read_remote,
             tasks::commands::tasks_adopt,
             tasks::commands::tasks_open_dir,
+            sbx::commands::sbx_info,
+            sbx::commands::sbx_list,
+            sbx::commands::sbx_stop,
+            sbx::commands::sbx_remove,
+            sbx::commands::sbx_create,
             profiles::commands::profiles_list,
             profiles::commands::profiles_refresh,
             profiles::commands::profile_save,

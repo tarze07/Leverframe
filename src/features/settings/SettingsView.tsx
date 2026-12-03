@@ -56,9 +56,11 @@ export function SettingsView() {
   const autoSaveId = useId();
   const separatorId = useId();
   const dockerId = useId();
+  const sbxId = useId();
   const frameId = useId();
   const windowFrame = useSettingsStore((s) => (systemFrame(s.values.windowFrame, isWindows()) ? "system" : "custom"));
   const dockerPath = useSettingsStore((s) => (typeof s.values.dockerPath === "string" ? s.values.dockerPath : ""));
+  const sbxPath = useSettingsStore((s) => (typeof s.values.sbxPath === "string" ? s.values.sbxPath : ""));
   const autoSave = useSettingsStore((s) => (typeof s.values.autoSave === "string" ? s.values.autoSave : "off"));
   const separator = useSettingsStore((s) => (s.values.relativePathSeparator === "/" ? "/" : "auto"));
   const confirmCommands = useSettingsStore((s) => s.values.acpConfirmCommands !== false);
@@ -212,6 +214,20 @@ export function SettingsView() {
           className={`${inputClass} font-mono`}
         />
         <span className="text-[11px] text-lf-subtle">Puste: docker z PATH. Podaj pełną ścieżkę, jeśli Leverframe go nie znajduje.</span>
+      </div>
+      <div className="flex flex-col gap-1">
+        <label htmlFor={sbxId} className="text-xs font-semibold text-lf-fg">
+          Program sbx (Docker Sandboxes)
+        </label>
+        <input
+          id={sbxId}
+          key={sbxPath}
+          defaultValue={sbxPath}
+          placeholder="sbx"
+          onBlur={(e) => e.target.value.trim() !== sbxPath && void save("sbxPath", e.target.value.trim())}
+          className={`${inputClass} font-mono`}
+        />
+        <span className="text-[11px] text-lf-subtle">Puste: sbx z PATH (Windows: %LOCALAPPDATA%\DockerSandboxes\bin).</span>
       </div>
       <div className="flex flex-col gap-1">
         <label htmlFor={fontId} className="text-xs font-semibold text-lf-fg">
