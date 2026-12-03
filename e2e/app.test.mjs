@@ -945,7 +945,8 @@ describe("Leverframe", () => {
       await setting("sbxPath", join(env.home, "sbx", "sbx"));
       await refresh();
       await app.waitFor(`return document.querySelector('${view}')?.innerText.includes('sbx version 0.55.0 (e2e)')`, 20_000);
-      assert.match(await text(), /Brak sandboksów/);
+      // The list comes after the version (and, without /dev/kvm, after a warning).
+      await app.waitFor(`return document.querySelector('${view}')?.innerText.includes('Brak sandboksów')`, 20_000);
 
       // The form suggests the project folder and its name.
       await app.exec(`document.querySelector('${view} button[aria-label="Nowy sandbox…"]').click()`);
