@@ -5,6 +5,9 @@ Format oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numer
 ## [Unreleased]
 
 ### Dodane
+- **Terminal i agent w sandboksie** ([#130](https://github.com/tarze07/Leverframe/issues/130), epika [#128](https://github.com/tarze07/Leverframe/issues/128)): sandboksy Docker Sandboxes są profilami terminali (rodzaj `sandbox`, grupa „Sandboxy”): terminal przez `sbx exec -it` w folderze sandboksu, agenci z katalogu uruchamiani w nim jak w kontenerze, wykrywanie agentów przez `sbx exec -i … sh -s`, sesje w historii z profilem, agentem i folderem, logi agentów z sandboksu w historii („Sandbox: …”). W widoku „Sandboxy”: Terminal, Agent sandboksu (`sbx run --name`) i „Kopiuj pliki” (`sbx cp` w obie strony); w drzewie plików „Kopiuj do sandboksu…”.
+
+### Dodane
 - **Sandboxy – Docker Sandboxes** ([#129](https://github.com/tarze07/Leverframe/issues/129), epika [#128](https://github.com/tarze07/Leverframe/issues/128)): nowy widok „Sandboxy” dla programu `sbx` (agenci w microVM-ach, bez Docker Desktop). Lista sandboksów ze stanem, agentem i folderem; tworzenie z folderem projektu, w trybie kopii (Git) albo bez folderu – z postępem i przerywaniem; zatrzymywanie i usuwanie z potwierdzeniem. Bez `sbx`: polecenie instalacji dla Windows, macOS i Ubuntu; bez zalogowania: „Zaloguj się” (`sbx login` w terminalu); ostrzeżenie o braku `/dev/kvm`. Ustawienie „Program sbx” (`sbxPath`) i polecenie palety „Pokaż sandboksy”.
 
 ## [0.16.0] – 2026-11-26

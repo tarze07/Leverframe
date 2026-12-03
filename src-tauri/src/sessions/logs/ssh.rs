@@ -179,6 +179,9 @@ impl SshLogs {
         let hint = match profile.kind {
             ProfileKind::Ssh => "Logi z hostów SSH wymagają logowania kluczem (bez hasła).",
             ProfileKind::Container => "Kontener musi działać – uruchom go w widoku „Kontenery”.",
+            ProfileKind::Sandbox => {
+                "Sandbox musi istnieć, a sbx działać – sprawdź widok „Sandboxy”."
+            }
             _ => return Err("To nie jest profil SSH ani kontenera".into()),
         };
         let out = run_script(&detect_command(profile), &list_script(), LIST_TIMEOUT)
@@ -325,6 +328,7 @@ mod tests {
             description: None,
             ssh: None,
             container: None,
+            sandbox: None,
             source: crate::profiles::ProfileSource::User,
         };
         let err = ssh

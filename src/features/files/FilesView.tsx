@@ -4,6 +4,8 @@ import { Placeholder } from "../../components/Placeholder";
 import { isTauri } from "../../lib/tauri";
 import { onFilesChanged } from "../../lib/fileEvents";
 import { useAgentsStore } from "../../store/agents";
+import { useProfilesStore } from "../../store/profiles";
+import { useSbxStore } from "../../store/sbx";
 import { useUiStore } from "../../store/ui";
 import { closeEditorsUnder, openFile } from "../../workbench/commands";
 import { folderName } from "../agents/agentsClient";
@@ -362,6 +364,7 @@ function Tree(props: TreeProps) {
 /** The menu of a file or folder (#121): copying its path or name, new entries in a folder, delete. */
 function EntryMenu(props: TreeProps & { entry: DirEntry; pad: { paddingLeft: number } }) {
   const e = props.entry;
+  const hasSandboxes = useProfilesStore((s) => s.profiles.some((p) => p.kind === "sandbox"));
   const item = "flex w-full items-center gap-1.5 rounded px-1.5 py-0.5 text-left text-xs text-lf-fg hover:bg-lf-hover";
   return (
     <div
@@ -389,6 +392,12 @@ function EntryMenu(props: TreeProps & { entry: DirEntry; pad: { paddingLeft: num
             Nowy folder tutaj…
           </button>
         </>
+      )}
+      {hasSandboxes && (
+        <button type="button" role="menuitem" onClick={() => (props.onMenu(null), copyToSandbox(e.path))} className={item}>
+          <span className="codicon codicon-vm text-lf-muted" aria-hidden />
+          Kopiuj do sandboksu…
+        </button>
       )}
       <button type="button" role="menuitem" onClick={() => props.onDelete(e)} className={`${item} text-lf-danger`}>
         <span className="codicon codicon-trash" aria-hidden />
@@ -465,4 +474,11 @@ function ToolbarButton({ icon, label, onClick }: { icon: string; label: string; 
       <span className={`codicon codicon-${icon}`} aria-hidden />
     </button>
   );
+}
+
+/** "Kopiuj do sandboksu…" of a file or folder (#130): the copy form of the "Sandboxy" view. */
+function copyToSandbox(path: string) {
+  useSbxStore.getState().openCopy({ direction: "toSandbox", local: path });
+  const ui = useUiStore.getState();
+  if (ui.activeView !== "sandboxes" || !ui.sidebarVisible) ui.selectView("sandboxes");
 }

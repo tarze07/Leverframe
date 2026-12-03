@@ -968,6 +968,65 @@ describe("Leverframe", () => {
       await setting("sbxPath", "").catch(() => undefined);
     }
   });
+
+  it("opens a terminal and the agent in a sandbox and copies a file from the tree to it (#130)", async () => {
+    const setting = (key, value) =>
+      app.exec(`return window.__TAURI_INTERNALS__.invoke('settings_update', { key: arguments[0], value: arguments[1] }).then(() => true)`, [key, value]);
+    const view = 'aside[aria-label="Sandboxy"]';
+    const row = `${view} li[aria-label="Sandbox box"]`;
+    const waitFile = async (file) => {
+      for (let i = 0; i < 150 && !(existsSync(file) && readFileSync(file, "utf8").trim()); i++) await sleep(100);
+      return readFileSync(file, "utf8").trim();
+    };
+    const calls = () => readFileSync(join(env.home, "sbx-calls.txt"), "utf8");
+    mkdirSync(join(env.home, ".sbx-fake"), { recursive: true });
+    writeFileSync(join(env.home, ".sbx-fake", "box"), `claude stopped ${env.project}\n`);
+    try {
+      await setting("sbxPath", join(env.home, "sbx", "sbx"));
+      // Clicking the open view again would hide the side bar.
+      await showView("Pliki");
+      await showView("Sandboxy");
+      await app.exec(`document.querySelector('${view} button[aria-label="Odśwież"]').click()`);
+      await app.waitFor(`return document.querySelector('${row}')?.innerText.includes('zatrzymany')`, 20_000);
+
+      // The terminal: `sbx exec -it box …`, in the sandbox's folder (the project).
+      await app.exec("document.querySelectorAll('.xterm-helper-textarea').forEach(t => { t.dataset.e2eOld = '1'; })");
+      await app.click(`${row} button`, "Terminal w box");
+      await app.waitFor(
+        `const t = document.querySelector('.xterm-helper-textarea:not([data-e2e-old])'); if (!t) return false; t.focus(); return document.activeElement === t`,
+        20_000,
+      );
+      await sleep(1000);
+      await app.type(`echo "SBX:$PWD" > "$HOME/sbx-term.txt"${KEY.enter}`);
+      assert.equal(await waitFile(join(env.home, "sbx-term.txt")), `SBX:${env.project}`);
+      assert.match(calls(), /^exec -it box sh -c /m);
+      await app.waitFor(`return [...document.querySelectorAll('[data-testid=dock-panel] .dv-tab')].some(t => t.innerText.trim() === 'box')`);
+
+      // The sandbox's own agent: `sbx run --name box`.
+      await app.click(`${row} button`, "Agent w box");
+      assert.equal(await waitFile(join(env.home, "sbx-agent.txt")), "claude in box");
+
+      // A file of the tree, copied into the sandbox.
+      await showView("Pliki");
+      const item = '[role=treeitem][aria-label="README.md"]';
+      await app.waitFor(`return !!document.querySelector('${item}')`, 20_000);
+      await app.exec(`document.querySelector('${item} > div').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
+      await app.click('[role=menu][aria-label="Plik README.md"] [role=menuitem]', "Kopiuj do sandboksu");
+      const form = `${view} form[aria-label="Kopiuj pliki"]`;
+      await app.waitFor(`return document.querySelector('${form} input[aria-label="Ścieżka na tym komputerze"]')?.value === arguments[0]`, 10_000, [join(env.project, "README.md")]);
+      await app.exec(
+        `const i = document.querySelector('${form} input[aria-label="Ścieżka w sandboksie"]');
+         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '/data/');
+         i.dispatchEvent(new Event('input', { bubbles: true }));`,
+      );
+      await app.exec(`document.querySelector('${form} button[type=submit]').click()`);
+      await app.waitFor(`return document.querySelector('${view}').innerText.includes('Skopiowano')`, 20_000);
+      assert.match(readFileSync(join(env.home, ".sbx-fake-fs", "box", "data", "README.md"), "utf8"), /# Sklep/);
+      assert.ok(calls().includes(`cp ${join(env.project, "README.md")} box:/data/\n`), calls());
+    } finally {
+      await setting("sbxPath", "").catch(() => undefined);
+    }
+  });
 });
 
 /** Waits until settings.json has the value (the app saved it). */

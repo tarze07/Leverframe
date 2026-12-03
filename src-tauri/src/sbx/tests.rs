@@ -135,6 +135,8 @@ esac
 case "$1" in
   version) echo "sbx version 0.55.0 (fake)" ;;
   ls) [ -f "$state" ] && cat "$state" || echo "[]" ;;
+  exec) shift 2; n="$1"; shift; [ "$n" = "brak" ] && { echo "ERROR: sandbox '$n' not found" >&2; exit 1; }; "$@" ;;
+  cp) echo ok ;;
   stop|rm) [ "$2" = "--force" ] && n="$3" || n="$2"; [ "$n" = "brak" ] && { echo "ERROR: sandbox '$n' not found" >&2; exit 1; }; echo ok ;;
   *) echo "unknown command $1" >&2; exit 2 ;;
 esac
@@ -197,5 +199,117 @@ fn drives_the_cli() {
     let info = missing.info();
     assert!(!info.installed);
     assert_eq!(info.problem.as_deref(), Some("notInstalled"));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn builds_terminal_and_copy_arguments() {
+    let args = terminal_args("sklep");
+    assert_eq!(&args[..5], ["exec", "-it", "sklep", "sh", "-c"]);
+    assert!(args[5].contains("command -v bash || command -v sh") && args[5].contains("-l"));
+    assert_eq!(profile_id("sklep"), "sandbox:sklep");
+
+    let dir = std::env::temp_dir();
+    let local = dir.to_string_lossy().to_string();
+    let spec = |direction, local: &str, path: &str| CopySpec {
+        sandbox: "sklep".into(),
+        direction,
+        local: local.into(),
+        path: path.into(),
+    };
+    assert_eq!(
+        copy_args(&spec(
+            CopyDirection::ToSandbox,
+            &local,
+            "/home/agent/workspace/"
+        ))
+        .unwrap(),
+        [
+            "cp".to_string(),
+            local.clone(),
+            "sklep:/home/agent/workspace/".into()
+        ]
+    );
+    assert_eq!(
+        copy_args(&spec(CopyDirection::FromSandbox, &local, "/tmp/out.log")).unwrap(),
+        ["cp".to_string(), "sklep:/tmp/out.log".into(), local.clone()]
+    );
+    for (direction, l, path) in [
+        (CopyDirection::ToSandbox, local.as_str(), "relative/path"),
+        (CopyDirection::ToSandbox, "relative", "/x"),
+        (CopyDirection::ToSandbox, "/nie/ma/takiego/pliku-lf", "/x"),
+        (CopyDirection::FromSandbox, local.as_str(), "/a\nb"),
+    ] {
+        let mut s = spec(direction, l, &path.replace("\\n", "\n"));
+        assert!(copy_args(&s).is_err(), "{l} {path}");
+        s.sandbox = "-x".into();
+        assert!(copy_args(&s).is_err());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn sandboxes_become_profiles_and_agents_are_detected_inside() {
+    let dir = std::env::temp_dir().join(format!("lf-sbx-prof-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let cli = fake(&dir);
+    assert!(cli.detect_profiles().is_empty());
+    std::fs::write(
+        dir.join("state.json"),
+        r#"[{"name":"sklep","agent":"claude","status":"stopped","workspaces":["/home/jan/sklep"]}]"#,
+    )
+    .unwrap();
+    let mut profiles = cli.detect_profiles();
+    assert_eq!(profiles.len(), 1);
+    let p = &mut profiles[0];
+    assert_eq!(
+        (p.id.as_str(), p.kind, p.description.as_deref()),
+        (
+            "sandbox:sklep",
+            crate::profiles::ProfileKind::Sandbox,
+            Some("sandbox · claude")
+        )
+    );
+    let target = p.sandbox.clone().unwrap();
+    assert_eq!(target.workspace.as_deref(), Some("/home/jan/sklep"));
+
+    // The terminal: `sbx exec -it` with the program from the settings.
+    p.command = cli.program().to_string();
+    let spec = p.launch_spec();
+    assert_eq!(spec.program, cli.program());
+    assert_eq!(spec.args, terminal_args("sklep"));
+    let json = serde_json::to_value(&*p).unwrap();
+    assert_eq!(json["kind"], "sandbox");
+    assert_eq!(json["sandbox"]["name"], "sklep");
+
+    // Agents: the detection script through `sbx exec -i <name> sh -c 'exec sh -s'`.
+    let agents = crate::agents::load_catalog(crate::agents::BUILTIN_AGENTS_JSON, None).agents;
+    let found = crate::agents::detect(p, &agents, Duration::from_secs(20)).unwrap();
+    assert_eq!(found.len(), agents.len());
+    let calls = std::fs::read_to_string(dir.join("calls.log")).unwrap();
+    assert!(calls.contains("exec -i sklep sh -c exec sh -s"), "{calls}");
+
+    cli.copy(&CopySpec {
+        sandbox: "sklep".into(),
+        direction: CopyDirection::FromSandbox,
+        local: dir.to_string_lossy().into(),
+        path: "/home/agent/workspace/out.log".into(),
+    })
+    .unwrap();
+    let calls = std::fs::read_to_string(dir.join("calls.log")).unwrap();
+    assert!(
+        calls.contains("cp sklep:/home/agent/workspace/out.log"),
+        "{calls}"
+    );
+
+    // A sandbox that is gone: a clear message.
+    let mut gone = p.clone();
+    gone.sandbox.as_mut().unwrap().name = "brak".into();
+    let err = crate::agents::detect(&gone, &agents, Duration::from_secs(20)).unwrap_err();
+    assert!(
+        err.contains("not found") || err.contains("Sandboxy"),
+        "{err}"
+    );
     let _ = std::fs::remove_dir_all(dir);
 }

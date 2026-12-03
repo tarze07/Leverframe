@@ -40,6 +40,7 @@ impl ProfileService {
         Self::with_detector(config_dir, move || {
             let mut all = detect_all();
             all.extend(crate::docker::commands::docker(&settings).detect_profiles());
+            all.extend(crate::sbx::commands::sbx(&settings).detect_profiles());
             all
         })
     }
@@ -104,6 +105,11 @@ impl ProfileService {
                 (host, route)
             })
             .collect();
+        // Sandbox profiles run the `sbx` program from the settings.
+        let sbx = crate::sbx::commands::sbx(&self.settings);
+        for p in all.iter_mut().filter(|p| p.kind == ProfileKind::Sandbox) {
+            p.command = sbx.program().to_string();
+        }
         for p in all.iter_mut().filter(|p| p.kind == ProfileKind::Container) {
             p.command = docker.program().to_string();
             let host = p.container.as_ref().and_then(|c| c.host.clone());
@@ -252,6 +258,7 @@ mod tests {
             description: None,
             ssh: None,
             container: None,
+            sandbox: None,
             source: ProfileSource::Detected,
         }
     }

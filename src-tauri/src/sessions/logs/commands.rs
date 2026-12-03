@@ -6,13 +6,13 @@ use super::model::{LogDetail, LogSummary};
 use super::service::AgentLogService;
 
 /// Sources on another machine – `ssh:<profile id>` (an SSH host) and `docker:<profile id>`
-/// (a container) – need their profile to run commands there.
+/// (a container), `sbx:<profile id>` (a sandbox) – need their profile to run commands there.
 async fn remote_profile(
     app: &tauri::AppHandle,
     source: &str,
 ) -> Result<Option<crate::profiles::Profile>, String> {
     let id = match source.split_once(':') {
-        Some(("ssh" | "docker", id)) => id,
+        Some(("ssh" | "docker" | "sbx", id)) => id,
         _ => return Ok(None),
     };
     crate::profiles::commands::resolve(app, id).await.map(Some)

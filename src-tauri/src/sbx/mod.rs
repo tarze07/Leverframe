@@ -5,6 +5,9 @@
 //! work, never on the window's or the async runtime's.
 
 pub mod commands;
+mod profiles;
+
+pub use profiles::{copy_args, exec_args, profile_id, terminal_args, CopyDirection, CopySpec};
 
 use std::io::Read;
 use std::process::{Command, Stdio};

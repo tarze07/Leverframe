@@ -123,6 +123,7 @@ pub fn run() {
             sbx::commands::sbx_stop,
             sbx::commands::sbx_remove,
             sbx::commands::sbx_create,
+            sbx::commands::sbx_copy,
             profiles::commands::profiles_list,
             profiles::commands::profiles_refresh,
             profiles::commands::profile_save,

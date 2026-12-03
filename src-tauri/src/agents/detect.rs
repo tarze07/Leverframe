@@ -246,6 +246,20 @@ pub fn detect_command(profile: &Profile) -> DetectCommand {
                 kind: ScriptKind::Posix,
             }
         }
+        ProfileKind::Sandbox => {
+            // `sbx exec -i <sandbox> sh -c 'sh -s'`: the script on stdin, in the sandbox.
+            let name = profile
+                .sandbox
+                .as_ref()
+                .map(|s| s.name.clone())
+                .unwrap_or_default();
+            DetectCommand {
+                program: spec.program,
+                args: crate::sbx::exec_args(&name, false, "exec sh -s"),
+                env: vec![],
+                kind: ScriptKind::Posix,
+            }
+        }
         ProfileKind::Local if is_windows_shell(&spec.program) => DetectCommand {
             // cmd.exe shares the Windows PATH, so PowerShell can do the lookup.
             program: "powershell.exe".into(),
@@ -354,6 +368,9 @@ pub fn detect(
             ProfileKind::Container => {
                 "Brak odpowiedzi z kontenera. Sprawdź w widoku „Kontenery”, czy działa.".into()
             }
+            ProfileKind::Sandbox => {
+                "Brak odpowiedzi z sandboksu. Sprawdź w widoku „Sandboxy”, czy sbx działa.".into()
+            }
             _ => "Skrypt sprawdzający nie zwrócił wyniku".into(),
         });
     }
@@ -386,6 +403,7 @@ mod tests {
             description: None,
             ssh: None,
             container: None,
+            sandbox: None,
             source: ProfileSource::Detected,
         }
     }

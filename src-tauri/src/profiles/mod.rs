@@ -10,5 +10,7 @@ mod service;
 pub use detect::{
     detect_all, parse_etc_shells, parse_ssh_config, parse_wsl_list, wsl_profiles, SshConfigHost,
 };
-pub use model::{ContainerTarget, LaunchSpec, Profile, ProfileKind, ProfileSource, SshTarget};
+pub use model::{
+    ContainerTarget, LaunchSpec, Profile, ProfileKind, ProfileSource, SandboxTarget, SshTarget,
+};
 pub use service::{default_profile_id, ProfileService, ProfilesState};

@@ -237,6 +237,7 @@ mod tests {
             description: None,
             ssh: None,
             container: None,
+            sandbox: None,
             source: ProfileSource::Detected,
         }
     }

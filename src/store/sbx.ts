@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { isTauri } from "../lib/tauri";
-import { sbxClient, type Sandbox, type SandboxSpec, type SbxInfo } from "../features/sbx/sbxClient";
+import { sbxClient, type CopySpec, type Sandbox, type SandboxSpec, type SbxInfo } from "../features/sbx/sbxClient";
+import { useProfilesStore } from "./profiles";
 import type { JobEvent } from "../features/docker/dockerClient";
 
 const MAX_LINES = 200;
@@ -25,6 +26,10 @@ interface SbxState {
   /** Sandboxes being stopped or removed (name → true). */
   busy: Record<string, boolean>;
   jobs: SbxJob[];
+  /** The open "Kopiuj pliki" form (from a sandbox or a file of the tree). */
+  copy: Partial<CopySpec> | null;
+  /** The last copy finished: what was copied. */
+  notice: string | null;
   /** Checks `sbx` and lists the sandboxes. */
   refresh: () => Promise<void>;
   create: (spec: SandboxSpec) => Promise<void>;
@@ -33,6 +38,9 @@ interface SbxState {
   cancelJob: (key: number) => void;
   dismissJob: (key: number) => void;
   clearError: () => void;
+  openCopy: (draft: Partial<CopySpec>) => void;
+  closeCopy: () => void;
+  copyFiles: (spec: CopySpec) => Promise<boolean>;
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -63,6 +71,8 @@ export const useSbxStore = create<SbxState>()((set, get) => {
     error: null,
     busy: {},
     jobs: [],
+    copy: null,
+    notice: null,
     refresh: async () => {
       if (!isTauri()) return;
       set({ status: "loading" });
@@ -74,7 +84,12 @@ export const useSbxStore = create<SbxState>()((set, get) => {
           set({ sandboxes: [], status: "ready" });
           return;
         }
-        set({ sandboxes: await sbxClient.list(), status: "ready" });
+        const sandboxes = await sbxClient.list();
+        set({ sandboxes, status: "ready" });
+        // Sandboxes are terminal profiles: detect them again when the list differs.
+        const profiles = useProfilesStore.getState().profiles.filter((p) => p.kind === "sandbox");
+        const names = new Set(profiles.map((p) => p.sandbox?.name));
+        if (profiles.length !== sandboxes.length || sandboxes.some((s) => !names.has(s.name))) void useProfilesStore.getState().refresh();
       } catch (e) {
         set({ status: "error", error: message(e) });
       }
@@ -104,5 +119,19 @@ export const useSbxStore = create<SbxState>()((set, get) => {
     },
     dismissJob: (key) => set((s) => ({ jobs: s.jobs.filter((j) => j.key !== key) })),
     clearError: () => set({ error: null }),
+    openCopy: (draft) => set({ copy: draft, notice: null }),
+    closeCopy: () => set({ copy: null }),
+    copyFiles: async (spec) => {
+      set({ error: null, notice: null });
+      try {
+        await sbxClient.copy(spec);
+        const where = `${spec.sandbox}:${spec.path}`;
+        set({ copy: null, notice: spec.direction === "toSandbox" ? `Skopiowano ${spec.local} → ${where}` : `Skopiowano ${where} → ${spec.local}` });
+        return true;
+      } catch (e) {
+        set({ error: message(e) });
+        return false;
+      }
+    },
   };
 });

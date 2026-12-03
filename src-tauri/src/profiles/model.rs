@@ -11,6 +11,8 @@ pub enum ProfileKind {
     Powershell,
     /// A Docker container (`docker exec`): docs/DOCKER.md, § 4.2.
     Container,
+    /// A Docker Sandbox (`sbx exec`, #130).
+    Sandbox,
 }
 
 /// Where a profile comes from: detected on this machine (read-only) or defined by the user (`profiles.json`).
@@ -130,6 +132,20 @@ impl ContainerTarget {
     }
 }
 
+/// The sandbox of a sandbox profile (`sbx`, #130).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SandboxTarget {
+    /// Sandbox name.
+    pub name: String,
+    /// Its primary workspace: a folder of this machine, at the same path in the sandbox.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace: Option<String>,
+    /// The agent the sandbox was made for (`sbx run --name` starts it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Profile {
@@ -154,6 +170,8 @@ pub struct Profile {
     pub ssh: Option<SshTarget>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub container: Option<ContainerTarget>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sandbox: Option<SandboxTarget>,
     #[serde(default)]
     pub source: ProfileSource,
 }
@@ -188,6 +206,20 @@ impl Profile {
                 args,
                 // `DOCKER_HOST` of a container on an SSH host (set by `ProfileService::all`).
                 env: crate::docker::remote::command_env(&self.env),
+                cwd: None,
+            };
+        }
+        if let (Some(target), ProfileKind::Sandbox) = (&self.sandbox, self.kind) {
+            // `sbx exec -it <name> …`: the program from the settings is in `command`.
+            let sbx = if self.command.is_empty() {
+                "sbx"
+            } else {
+                &self.command
+            };
+            return LaunchSpec {
+                program: sbx.to_string(),
+                args: crate::sbx::terminal_args(&target.name),
+                env: Vec::new(),
                 cwd: None,
             };
         }
@@ -283,6 +315,7 @@ mod tests {
             description: None,
             ssh: Some(target),
             container: None,
+            sandbox: None,
             source: ProfileSource::User,
         }
     }

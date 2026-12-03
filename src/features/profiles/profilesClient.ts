@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export type ProfileKind = "local" | "wsl" | "ssh" | "powershell" | "container";
+export type ProfileKind = "local" | "wsl" | "ssh" | "powershell" | "container" | "sandbox";
 
 /** The container of a container profile (`docker exec`). */
 export interface ContainerTarget {
@@ -12,6 +12,15 @@ export interface ContainerTarget {
   autoStart: boolean;
   /** The SSH profile whose Docker runs the container (absent: this machine). */
   host?: string;
+}
+
+/** The sandbox of a sandbox profile (`sbx exec`, #130). */
+export interface SandboxTarget {
+  name: string;
+  /** Its primary workspace: a folder of this machine, at the same path in the sandbox. */
+  workspace?: string;
+  /** The agent it was made for. */
+  agent?: string;
 }
 
 export interface SshTarget {
@@ -33,6 +42,7 @@ export interface Profile {
   description?: string;
   ssh?: SshTarget;
   container?: ContainerTarget;
+  sandbox?: SandboxTarget;
   source: "detected" | "user";
 }
 
@@ -49,7 +59,7 @@ export const profilesClient = {
   setDefault: (id: string) => invoke<void>("profile_set_default", { id }),
 };
 
-export const KIND_ORDER: ProfileKind[] = ["local", "wsl", "ssh", "powershell", "container"];
+export const KIND_ORDER: ProfileKind[] = ["local", "wsl", "ssh", "powershell", "container", "sandbox"];
 
 export const KIND_LABELS: Record<ProfileKind, string> = {
   local: "Lokalne",
@@ -57,6 +67,7 @@ export const KIND_LABELS: Record<ProfileKind, string> = {
   ssh: "SSH",
   powershell: "PowerShell",
   container: "Kontenery",
+  sandbox: "Sandboxy",
 };
 
 /** Codicon for a profile. */
@@ -70,6 +81,8 @@ export function profileIcon(p: Pick<Profile, "kind" | "name" | "id" | "icon">): 
       return "remote";
     case "container":
       return "package";
+    case "sandbox":
+      return "vm";
     case "wsl":
       if (name.includes("ubuntu")) return "terminal-ubuntu";
       if (name.includes("debian")) return "terminal-debian";

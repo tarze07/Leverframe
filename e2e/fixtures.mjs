@@ -57,6 +57,20 @@ case "$1" in
   stop) [ -f "$state/$2" ] || { echo "ERROR: sandbox '$2' not found" >&2; exit 1; }
     read -r agent status ws < "$state/$2"; echo "$agent stopped $ws" > "$state/$2" ;;
   rm) rm -f "$state/$3" ;;
+  exec)
+    shift; [ "$1" = "-it" ] || [ "$1" = "-i" ] && shift
+    n="$1"; shift
+    [ -f "$state/$n" ] || { echo "ERROR: sandbox '$n' not found" >&2; exit 1; }
+    read -r agent status ws < "$state/$n"; echo "$agent running $ws" > "$state/$n"
+    [ -n "$ws" ] && cd "$ws"
+    exec "$@" ;;
+  run)
+    n="$3"; read -r agent status ws < "$state/$n"; echo "$agent running $ws" > "$state/$n"
+    echo "$agent in $n" > "$HOME/sbx-agent.txt"; echo "E2E-SBX-AGENT $agent in $n"; sleep 30 ;;
+  cp)
+    fs="$HOME/.sbx-fake-fs"
+    to() { case "$1" in *:/*) n="\${1%%:*}"; p="\${1#*:}"; case "$p" in */) mkdir -p "$fs/$n$p" ;; *) mkdir -p "$fs/$n$(dirname "$p")" ;; esac; echo "$fs/$n$p" ;; *) echo "$1" ;; esac; }
+    src="$(to "$2")"; dst="$(to "$3")"; cp -r "$src" "$dst" ;;
   *) echo "unknown command $1" >&2; exit 2 ;;
 esac
 `,

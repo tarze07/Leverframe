@@ -271,6 +271,7 @@ mod tests {
             description: None,
             ssh: Some(t),
             container: None,
+            sandbox: None,
             source: Default::default(),
         }
     }

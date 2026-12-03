@@ -5,7 +5,7 @@ use std::sync::Arc;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager};
 
-use super::{create_args, Sandbox, SandboxSpec, Sbx, SbxInfo, SBX_PATH_KEY};
+use super::{create_args, CopySpec, Sandbox, SandboxSpec, Sbx, SbxInfo, SBX_PATH_KEY};
 use crate::docker::jobs::{JobEvent, JobEvents};
 use crate::docker::DockerJobs;
 use crate::settings::SettingsStore;
@@ -49,6 +49,12 @@ pub async fn sbx_stop(app: AppHandle, name: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn sbx_remove(app: AppHandle, name: String) -> Result<(), String> {
     with_sbx(&app, move |s| s.remove(&name).map_err(String::from)).await
+}
+
+/// Copies a file or folder to or from a sandbox (`sbx cp`, #130).
+#[tauri::command]
+pub async fn sbx_copy(app: AppHandle, spec: CopySpec) -> Result<(), String> {
+    with_sbx(&app, move |s| s.copy(&spec).map_err(String::from)).await
 }
 
 struct ChannelEvents(Channel<JobEvent>);
