@@ -4,17 +4,13 @@ Format oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numer
 
 ## [Unreleased]
 
-### Dodane
-- **Rozmowa i zadania w sandboksie** ([#132](https://github.com/tarze07/Leverframe/issues/132), epika [#128](https://github.com/tarze07/Leverframe/issues/128)): tryb rozmowy (ACP) z agentem w Docker Sandbox – adapter ACP uruchamiany przez `sbx exec -i`, w folderze projektu, gdy leży w folderze sandboksu (pliki, zgody i „Otwórz plik” na tym komputerze, polecenia terminala agenta przez `sbx exec -it`), inaczej na plikach sandboksu. „Uruchom agenta…” na zadaniu z profilem sandboksu: plik zadania z folderu projektu albo kopia w sandboksie, pierwsza wiadomość, statusy i „Pobierz wynik”. Nowy dokument [docs/SBX.md](docs/SBX.md): instalacja `sbx` w Windows 11, Ubuntu 24.04 i macOS oraz lista ręcznych sprawdzeń.
-
-### Dodane
-- **Sieć, porty i sekrety sandboksu** ([#131](https://github.com/tarze07/Leverframe/issues/131), epika [#128](https://github.com/tarze07/Leverframe/issues/128)): rozwijane szczegóły w widoku „Sandboxy”. Reguły sieci (`sbx policy`): lista z decyzją, źródłem i zakresem, dodawanie hostów (dla sandboksu albo wszystkich) i usuwanie własnych reguł; przy nieznanym formacie – tabela `sbx policy ls --wide`. Porty (`sbx port`): przekierowania, nowe `8080:3000`, usuwanie, „Otwórz w przeglądarce”. Sekrety (`sbx secret`): same nazwy; „Ustaw sekret…” otwiera terminal z `sbx secret set`, wartość wpisuje się w CLI.
-
-### Dodane
-- **Terminal i agent w sandboksie** ([#130](https://github.com/tarze07/Leverframe/issues/130), epika [#128](https://github.com/tarze07/Leverframe/issues/128)): sandboksy Docker Sandboxes są profilami terminali (rodzaj `sandbox`, grupa „Sandboxy”): terminal przez `sbx exec -it` w folderze sandboksu, agenci z katalogu uruchamiani w nim jak w kontenerze, wykrywanie agentów przez `sbx exec -i … sh -s`, sesje w historii z profilem, agentem i folderem, logi agentów z sandboksu w historii („Sandbox: …”). W widoku „Sandboxy”: Terminal, Agent sandboksu (`sbx run --name`) i „Kopiuj pliki” (`sbx cp` w obie strony); w drzewie plików „Kopiuj do sandboksu…”.
+## [0.17.0] – 2026-12-04
 
 ### Dodane
 - **Sandboxy – Docker Sandboxes** ([#129](https://github.com/tarze07/Leverframe/issues/129), epika [#128](https://github.com/tarze07/Leverframe/issues/128)): nowy widok „Sandboxy” dla programu `sbx` (agenci w microVM-ach, bez Docker Desktop). Lista sandboksów ze stanem, agentem i folderem; tworzenie z folderem projektu, w trybie kopii (Git) albo bez folderu – z postępem i przerywaniem; zatrzymywanie i usuwanie z potwierdzeniem. Bez `sbx`: polecenie instalacji dla Windows, macOS i Ubuntu; bez zalogowania: „Zaloguj się” (`sbx login` w terminalu); ostrzeżenie o braku `/dev/kvm`. Ustawienie „Program sbx” (`sbxPath`) i polecenie palety „Pokaż sandboksy”.
+- **Terminal i agent w sandboksie** ([#130](https://github.com/tarze07/Leverframe/issues/130), epika [#128](https://github.com/tarze07/Leverframe/issues/128)): sandboksy Docker Sandboxes są profilami terminali (rodzaj `sandbox`, grupa „Sandboxy”): terminal przez `sbx exec -it` w folderze sandboksu, agenci z katalogu uruchamiani w nim jak w kontenerze, wykrywanie agentów przez `sbx exec -i … sh -s`, sesje w historii z profilem, agentem i folderem, logi agentów z sandboksu w historii („Sandbox: …”). W widoku „Sandboxy”: Terminal, Agent sandboksu (`sbx run --name`) i „Kopiuj pliki” (`sbx cp` w obie strony); w drzewie plików „Kopiuj do sandboksu…”.
+- **Sieć, porty i sekrety sandboksu** ([#131](https://github.com/tarze07/Leverframe/issues/131), epika [#128](https://github.com/tarze07/Leverframe/issues/128)): rozwijane szczegóły w widoku „Sandboxy”. Reguły sieci (`sbx policy`): lista z decyzją, źródłem i zakresem, dodawanie hostów (dla sandboksu albo wszystkich) i usuwanie własnych reguł; przy nieznanym formacie – tabela `sbx policy ls --wide`. Porty (`sbx port`): przekierowania, nowe `8080:3000`, usuwanie, „Otwórz w przeglądarce”. Sekrety (`sbx secret`): same nazwy; „Ustaw sekret…” otwiera terminal z `sbx secret set`, wartość wpisuje się w CLI.
+- **Rozmowa i zadania w sandboksie** ([#132](https://github.com/tarze07/Leverframe/issues/132), epika [#128](https://github.com/tarze07/Leverframe/issues/128)): tryb rozmowy (ACP) z agentem w Docker Sandbox – adapter ACP uruchamiany przez `sbx exec -i`, w folderze projektu, gdy leży w folderze sandboksu (pliki, zgody i „Otwórz plik” na tym komputerze, polecenia terminala agenta przez `sbx exec -it`), inaczej na plikach sandboksu. „Uruchom agenta…” na zadaniu z profilem sandboksu: plik zadania z folderu projektu albo kopia w sandboksie, pierwsza wiadomość, statusy i „Pobierz wynik”. Nowy dokument [docs/SBX.md](docs/SBX.md): instalacja `sbx` w Windows 11, Ubuntu 24.04 i macOS oraz lista ręcznych sprawdzeń.
 
 ## [0.16.0] – 2026-11-26
 
@@ -271,6 +267,7 @@ Pierwsza wersja testowa (alfa). Obejmuje etapy 0–2 [planu projektu](https://gi
 - Panele „Agenci”, „Sesje” i „Pliki” są jeszcze puste (etapy 3–6).
 - Brak automatycznych aktualizacji.
 
+[0.17.0]: https://github.com/tarze07/Leverframe/releases/tag/v0.17.0
 [0.16.0]: https://github.com/tarze07/Leverframe/releases/tag/v0.16.0
 [0.15.0]: https://github.com/tarze07/Leverframe/releases/tag/v0.15.0
 [0.14.1]: https://github.com/tarze07/Leverframe/releases/tag/v0.14.1
