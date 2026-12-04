@@ -704,15 +704,18 @@ mod tests {
             workspace: "/home/me/sklep".into(),
         }));
         let inside = PathBuf::from("/home/me/sklep/api");
-        assert_eq!(
-            sandbox_session(&p, Some(&inside), false).unwrap(),
-            ("/home/me/sklep/api".to_string(), fs.clone())
-        );
-        let outside = PathBuf::from("/home/me/inny");
-        assert_eq!(
-            sandbox_session(&p, Some(&outside), false).unwrap(),
-            ("/home/me/sklep".to_string(), fs)
-        );
+        // POSIX paths of this machine (on Windows the workspace is never used, below).
+        if !cfg!(windows) {
+            assert_eq!(
+                sandbox_session(&p, Some(&inside), false).unwrap(),
+                ("/home/me/sklep/api".to_string(), fs.clone())
+            );
+            let outside = PathBuf::from("/home/me/inny");
+            assert_eq!(
+                sandbox_session(&p, Some(&outside), false).unwrap(),
+                ("/home/me/sklep".to_string(), fs)
+            );
+        }
         // Windows paths are not the sandbox's: the agent keeps its own files.
         assert_eq!(
             sandbox_session(&p, Some(&inside), true).unwrap(),
