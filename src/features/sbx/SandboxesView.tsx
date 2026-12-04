@@ -9,6 +9,7 @@ import { useProfilesStore } from "../../store/profiles";
 import { openCommandInTerminal, openTerminal } from "../../workbench/commands";
 import { dockRegistry } from "../../workbench/docks";
 import { folderName } from "../agents/agentsClient";
+import { SandboxDetails } from "./SandboxDetails";
 import { installHint, SANDBOX_HOME, SBX_AGENTS, sandboxName, statusLabel, type CopySpec, type Sandbox } from "./sbxClient";
 
 const button = "rounded px-2 py-0.5 text-[11px] disabled:opacity-50";
@@ -172,11 +173,22 @@ function SandboxRow({ sandbox: s }: { sandbox: Sandbox }) {
   const { busy, stop, remove, info, openCopy } = useSbxStore();
   const [confirm, setConfirm] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  const [details, setDetails] = useState(false);
   const working = !!busy[s.name];
   const running = s.status === "running" || s.status === "starting";
   return (
     <li aria-label={`Sandbox ${s.name}`} className="rounded border border-lf-border p-1.5">
       <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          title={details ? "Ukryj sieć, porty i sekrety" : "Sieć, porty i sekrety"}
+          aria-label={`Szczegóły ${s.name}`}
+          aria-expanded={details}
+          onClick={() => setDetails((v) => !v)}
+          className="-ml-0.5 rounded text-lf-muted hover:text-lf-fg"
+        >
+          <span className={`codicon codicon-chevron-${details ? "down" : "right"}`} aria-hidden />
+        </button>
         <span className={`codicon codicon-vm ${running ? "text-lf-accent" : "text-lf-muted"}`} aria-hidden />
         <span className="min-w-0 flex-1 truncate font-semibold text-lf-fg" title={s.id ?? s.name}>
           {s.name}
@@ -226,6 +238,7 @@ function SandboxRow({ sandbox: s }: { sandbox: Sandbox }) {
           .join(" · ")}
       </p>
       {failed && <p className="text-[11px] text-lf-danger">{failed}</p>}
+      {details && <SandboxDetails name={s.name} program={info?.program ?? "sbx"} />}
       {confirm && (
         <div role="group" aria-label={`Usuwanie ${s.name}`} className="mt-1 flex flex-wrap items-center gap-1 text-[11px]">
           <span className="text-lf-fg">

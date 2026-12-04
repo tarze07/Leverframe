@@ -71,6 +71,37 @@ case "$1" in
     fs="$HOME/.sbx-fake-fs"
     to() { case "$1" in *:/*) n="\${1%%:*}"; p="\${1#*:}"; case "$p" in */) mkdir -p "$fs/$n$p" ;; *) mkdir -p "$fs/$n$(dirname "$p")" ;; esac; echo "$fs/$n$p" ;; *) echo "$1" ;; esac; }
     src="$(to "$2")"; dst="$(to "$3")"; cp -r "$src" "$dst" ;;
+  policy)
+    rules="$HOME/.sbx-fake-rules"; touch "$rules"
+    case "$2" in
+      allow|deny)
+        d="$2"; shift 3; scope=all
+        [ "$1" = "--sandbox" ] && { scope="sandbox:$2"; shift 2; }
+        echo "r$(date +%s%N) $d $scope $1" >> "$rules" ;;
+      rm)
+        shift 3; [ "$1" = "--sandbox" ] && shift 2
+        if [ "$1" = "--id" ]; then grep -v "^$2 " "$rules" > "$rules.n"; else grep -v " $2\$" "$rules" > "$rules.n"; fi
+        mv "$rules.n" "$rules" ;;
+      ls)
+        printf '['; sep=''
+        while read -r id d scope hosts; do
+          printf '%s{"id":"%s","type":"network","decision":"%s","source":"local","applies_to":"%s","resources":["%s"]}' "$sep" "$id" "$d" "$scope" "$hosts"; sep=','
+        done < "$rules"
+        printf ']\\n' ;;
+    esac ;;
+  port)
+    ports="$HOME/.sbx-fake-ports"; touch "$ports"
+    case "$2" in
+      publish) echo "$3 $4" >> "$ports" ;;
+      unpublish) grep -v "^$3 $4\$" "$ports" > "$ports.n"; mv "$ports.n" "$ports" ;;
+      ls)
+        printf '['; sep=''
+        grep "^$3 " "$ports" | while read -r n spec; do
+          printf '%s{"host_ip":"127.0.0.1","host_port":%s,"sandbox_port":%s,"protocol":"tcp"}' "$sep" "\${spec%%:*}" "\${spec#*:}"; sep=','
+        done
+        printf ']\\n' ;;
+    esac ;;
+  secret) echo '[{"scope":"(global)","service":"github","secret":"gho_****"}]' ;;
   *) echo "unknown command $1" >&2; exit 2 ;;
 esac
 `,

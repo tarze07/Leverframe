@@ -5,7 +5,10 @@ use std::sync::Arc;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager};
 
-use super::{create_args, CopySpec, Sandbox, SandboxSpec, Sbx, SbxInfo, SBX_PATH_KEY};
+use super::{
+    create_args, CopySpec, Decision, NetworkRules, PortMapping, Sandbox, SandboxSpec, Sbx, SbxInfo,
+    SecretEntry, SBX_PATH_KEY,
+};
 use crate::docker::jobs::{JobEvent, JobEvents};
 use crate::docker::DockerJobs;
 use crate::settings::SettingsStore;
@@ -55,6 +58,65 @@ pub async fn sbx_remove(app: AppHandle, name: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn sbx_copy(app: AppHandle, spec: CopySpec) -> Result<(), String> {
     with_sbx(&app, move |s| s.copy(&spec).map_err(String::from)).await
+}
+
+/// Network rules of a sandbox (#131).
+#[tauri::command]
+pub async fn sbx_network_rules(app: AppHandle, name: String) -> Result<NetworkRules, String> {
+    with_sbx(&app, move |s| s.network_rules(&name).map_err(String::from)).await
+}
+
+/// Allows or denies hosts for a sandbox, or for all (`name: null`).
+#[tauri::command]
+pub async fn sbx_rule_add(
+    app: AppHandle,
+    name: Option<String>,
+    decision: Decision,
+    hosts: String,
+) -> Result<(), String> {
+    with_sbx(&app, move |s| {
+        s.add_rule(name.as_deref(), decision, &hosts)
+            .map_err(String::from)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn sbx_rule_remove(
+    app: AppHandle,
+    name: Option<String>,
+    id: Option<String>,
+    resource: Option<String>,
+) -> Result<(), String> {
+    with_sbx(&app, move |s| {
+        s.remove_rule(name.as_deref(), id.as_deref(), resource.as_deref())
+            .map_err(String::from)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn sbx_ports(app: AppHandle, name: String) -> Result<Vec<PortMapping>, String> {
+    with_sbx(&app, move |s| s.ports(&name).map_err(String::from)).await
+}
+
+#[tauri::command]
+pub async fn sbx_port_publish(app: AppHandle, name: String, spec: String) -> Result<(), String> {
+    with_sbx(&app, move |s| s.publish(&name, &spec).map_err(String::from)).await
+}
+
+#[tauri::command]
+pub async fn sbx_port_unpublish(app: AppHandle, name: String, spec: String) -> Result<(), String> {
+    with_sbx(&app, move |s| {
+        s.unpublish(&name, &spec).map_err(String::from)
+    })
+    .await
+}
+
+/// Names and scopes of the secrets `sbx` stores – never their values.
+#[tauri::command]
+pub async fn sbx_secrets(app: AppHandle) -> Result<Vec<SecretEntry>, String> {
+    with_sbx(&app, |s| s.secrets().map_err(String::from)).await
 }
 
 struct ChannelEvents(Channel<JobEvent>);
