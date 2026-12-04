@@ -60,6 +60,40 @@ export const SBX_AGENTS: { id: string; label: string }[] = [
   { id: "shell", label: "Powłoka (bez agenta)" },
 ];
 
+/** A network rule (`sbx policy ls`). */
+export interface NetworkRule {
+  id: string | null;
+  decision: "allow" | "deny" | string;
+  resources: string[];
+  /** `local`, `kit`, `org`: only local rules can be removed. */
+  source: string | null;
+  /** `all` or `sandbox:<name>`. */
+  appliesTo: string | null;
+}
+
+export interface NetworkRules {
+  rules: NetworkRule[];
+  /** The plain `sbx policy ls --wide` listing when its JSON could not be read. */
+  raw: string | null;
+}
+
+export interface PortMapping {
+  hostIp: string | null;
+  hostPort: number | null;
+  sandboxPort: number;
+  protocol: string | null;
+}
+
+/** A stored secret: name and scope only – Leverframe never sees the value. */
+export interface SecretEntry {
+  name: string;
+  /** `global` or a sandbox name. */
+  scope: string;
+}
+
+/** Services `sbx secret set` knows (the proxy injects their keys into their API requests). */
+export const SECRET_SERVICES = ["anthropic", "openai", "github", "google", "mistral", "groq", "openrouter", "xai", "cursor", "droid", "nebius"];
+
 export const sbxClient = {
   info: () => invoke<SbxInfo>("sbx_info"),
   list: () => invoke<Sandbox[]>("sbx_list"),
@@ -69,6 +103,14 @@ export const sbxClient = {
     invoke<number>("sbx_create", { spec, onEvent: new Channel<JobEvent>(onEvent) }),
   cancel: (jobId: number) => invoke<void>("docker_cancel", { job: jobId }),
   copy: (spec: CopySpec) => invoke<void>("sbx_copy", { spec }),
+  networkRules: (name: string) => invoke<NetworkRules>("sbx_network_rules", { name }),
+  addRule: (name: string | null, decision: "allow" | "deny", hosts: string) => invoke<void>("sbx_rule_add", { name, decision, hosts }),
+  removeRule: (name: string | null, rule: { id?: string | null; resource?: string | null }) =>
+    invoke<void>("sbx_rule_remove", { name, id: rule.id ?? null, resource: rule.resource ?? null }),
+  ports: (name: string) => invoke<PortMapping[]>("sbx_ports", { name }),
+  publish: (name: string, spec: string) => invoke<void>("sbx_port_publish", { name, spec }),
+  unpublish: (name: string, spec: string) => invoke<void>("sbx_port_unpublish", { name, spec }),
+  secrets: () => invoke<SecretEntry[]>("sbx_secrets"),
 };
 
 /** A sandbox name made of a folder's name: lower case, letters, digits and `-`. */
@@ -110,4 +152,35 @@ export function installHint(os: string): { text: string; command: string | null 
     text: "Ubuntu 24.04+ z KVM (użytkownik w grupie kvm); inne dystrybucje Docker oficjalnie nie wspiera:",
     command: "curl -fsSL https://get.docker.com | sudo REPO_ONLY=1 sh && sudo apt install docker-sbx",
   };
+}
+
+/** `[HOST_IP:][HOST_PORT:]SANDBOX_PORT[/tcp|udp]` (`8080:3000`, `3000`, `9090/udp`). */
+export function validPortSpec(spec: string): boolean {
+  const [ports, proto = "tcp", extra] = spec.trim().split("/");
+  if (extra !== undefined || (proto !== "tcp" && proto !== "udp")) return false;
+  const parts = ports.split(":");
+  const port = (p: string) => /^\d{1,5}$/.test(p) && +p > 0 && +p < 65536;
+  const ip = (p: string) => /^(\d{1,3}\.){3}\d{1,3}$/.test(p);
+  if (parts.length === 1) return port(parts[0]);
+  if (parts.length === 2) return port(parts[0]) && port(parts[1]);
+  return parts.length === 3 && ip(parts[0]) && port(parts[1]) && port(parts[2]);
+}
+
+/** Hosts of a rule: names, `*.` patterns and ports, comma-separated. */
+export function validHosts(hosts: string): boolean {
+  const list = hosts.split(",").map((h) => h.trim());
+  return hosts.trim() !== "" && list.every((h) => h !== "" && !h.startsWith("-") && /^[A-Za-z0-9._*:[\]-]+$/.test(h));
+}
+
+/** The `sbx port unpublish` spec of a mapping. */
+export function portSpec(p: PortMapping): string {
+  const base = p.hostPort ? `${p.hostPort}:${p.sandboxPort}` : `${p.sandboxPort}`;
+  return p.protocol && p.protocol !== "tcp" ? `${base}/${p.protocol}` : base;
+}
+
+/** `sbx secret set <name> [--sandbox <sandbox>]`: typed in a terminal, where the CLI asks for the value. */
+export function secretSetCommand(program: string, name: string, sandbox: string | null): string | null {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(name)) return null;
+  const sbx = /\s/.test(program) ? `"${program}"` : program;
+  return sandbox ? `${sbx} secret set ${name} --sandbox ${sandbox}` : `${sbx} secret set ${name}`;
 }

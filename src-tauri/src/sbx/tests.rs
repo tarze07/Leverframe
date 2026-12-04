@@ -137,6 +137,12 @@ case "$1" in
   ls) [ -f "$state" ] && cat "$state" || echo "[]" ;;
   exec) shift 2; n="$1"; shift; [ "$n" = "brak" ] && { echo "ERROR: sandbox '$n' not found" >&2; exit 1; }; "$@" ;;
   cp) echo ok ;;
+  policy) case "$2" in
+      ls) case "$*" in *--json*) cat "$(dirname "$0")/policy.json" 2>/dev/null || exit 1 ;; *) echo "RULE ID  DECISION  RESOURCES" ;; esac ;;
+      *) echo ok ;;
+    esac ;;
+  port) [ "$2" = ls ] && cat "$(dirname "$0")/ports.json" || echo ok ;;
+  secret) cat "$(dirname "$0")/secrets.json" ;;
   stop|rm) [ "$2" = "--force" ] && n="$3" || n="$2"; [ "$n" = "brak" ] && { echo "ERROR: sandbox '$n' not found" >&2; exit 1; }; echo ok ;;
   *) echo "unknown command $1" >&2; exit 2 ;;
 esac
@@ -311,5 +317,171 @@ fn sandboxes_become_profiles_and_agents_are_detected_inside() {
         err.contains("not found") || err.contains("Sandboxy"),
         "{err}"
     );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn reads_rules_ports_and_secrets_leniently() {
+    let rules = parse_rules(
+        r#"{"policies":[
+          {"name":"local-policy","source":"local","applies_to":"all","rules":[
+            {"id":"r-1","type":"network","decision":"allow","resources":["api.anthropic.com","*.npmjs.org"]},
+            {"rule_id":"r-2","type":"filesystem","decision":"allow","resources":["/x"]},
+            {"id":"r-3","decision":"DENY","resource":"ads.example.com"}]},
+          {"name":"kit","source":"kit","applies_to":"sandbox:sklep","rules":[
+            {"id":"r-4","decision":"allow","resources":[{"value":"api.github.com"}]}]},
+          {"name":"default-deny-all","decision":"deny"}]}"#,
+    )
+    .unwrap();
+    assert_eq!(rules.len(), 3, "{rules:?}");
+    assert_eq!(rules[0].resources, ["api.anthropic.com", "*.npmjs.org"]);
+    assert_eq!(rules[0].source.as_deref(), Some("local"));
+    assert_eq!(rules[1].decision, "deny");
+    assert_eq!(rules[2].applies_to.as_deref(), Some("sandbox:sklep"));
+    assert_eq!(rules[2].resources, ["api.github.com"]);
+    assert!(parse_rules("nie json").is_err());
+
+    let ports = parse_ports(
+        r#"[{"host_ip":"127.0.0.1","host_port":8080,"sandbox_port":3000,"protocol":"TCP"},
+            {"ports":[{"hostPort":"9090","containerPort":9090,"protocol":"udp"}]}]"#,
+    )
+    .unwrap();
+    assert_eq!(ports.len(), 2);
+    assert_eq!(ports[0].spec(), "8080:3000");
+    assert_eq!(ports[1].spec(), "9090:9090/udp");
+    assert!(parse_ports("").unwrap().is_empty());
+
+    let secrets = parse_secrets(
+        r#"[{"scope":"(global)","service":"github","secret":"gho_GCaw4o****"},
+            {"scope":"sklep","service":"openai","value":"sk-****"},
+            {"service":"github","scope":"global"}]"#,
+    )
+    .unwrap();
+    assert_eq!(
+        secrets,
+        [
+            SecretEntry {
+                name: "github".into(),
+                scope: "global".into()
+            },
+            SecretEntry {
+                name: "openai".into(),
+                scope: "sklep".into()
+            }
+        ]
+    );
+    let json = serde_json::to_string(&secrets).unwrap();
+    assert!(
+        !json.contains("gho_") && !json.contains("sk-"),
+        "values never leave"
+    );
+}
+
+#[test]
+fn checks_hosts_ports_and_secret_names() {
+    for ok in [
+        "api.example.com",
+        "*.npmjs.org, *.pypi.org",
+        "localhost:11434",
+        "[::1]:80",
+    ] {
+        assert!(valid_hosts(ok), "{ok}");
+    }
+    for bad in ["", "-x", "a b", "a;b", "a,,b", "x\ny"] {
+        assert!(!valid_hosts(bad), "{bad:?}");
+    }
+    for ok in [
+        "3000",
+        "8080:3000",
+        "127.0.0.1:8080:3000",
+        "9090/udp",
+        "80:80/tcp",
+    ] {
+        assert!(valid_port_spec(ok), "{ok}");
+    }
+    for bad in ["", "0", "70000", "a:1", "1:2:3", "80/sctp", "-1"] {
+        assert!(!valid_port_spec(bad), "{bad}");
+    }
+    assert!(valid_secret_name("anthropic") && valid_secret_name("my_service-2"));
+    assert!(!valid_secret_name("-x") && !valid_secret_name("a b") && !valid_secret_name(""));
+}
+
+#[cfg(unix)]
+#[test]
+fn drives_policy_port_and_secret_commands() {
+    let dir = std::env::temp_dir().join(format!("lf-sbx-net-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let cli = fake(&dir);
+    // JSON the fake cannot give: the plain table.
+    let rules = cli.network_rules("sklep").unwrap();
+    assert!(rules.rules.is_empty());
+    assert!(rules.raw.unwrap().contains("RULE ID"));
+    // No rules at all: no table either.
+    std::fs::write(dir.join("policy.json"), r#"{"policies":[]}"#).unwrap();
+    assert_eq!(cli.network_rules("sklep").unwrap(), NetworkRules::default());
+    // Rules in a shape Leverframe does not know: the table.
+    std::fs::write(dir.join("policy.json"), r#"[{"x":1}]"#).unwrap();
+    assert!(cli.network_rules("sklep").unwrap().raw.is_some());
+    std::fs::write(
+        dir.join("policy.json"),
+        r#"[{"id":"r-1","decision":"allow","resources":["api.example.com"],"source":"local","applies_to":"sandbox:sklep"}]"#,
+    )
+    .unwrap();
+    let rules = cli.network_rules("sklep").unwrap();
+    assert_eq!((rules.rules.len(), rules.raw), (1, None));
+
+    cli.add_rule(
+        Some("sklep"),
+        Decision::Allow,
+        "api.example.com, *.npmjs.org",
+    )
+    .unwrap();
+    cli.add_rule(None, Decision::Deny, "ads.example.com")
+        .unwrap();
+    cli.remove_rule(Some("sklep"), Some("r-1"), None).unwrap();
+    cli.remove_rule(None, None, Some("ads.example.com"))
+        .unwrap();
+    assert!(cli
+        .add_rule(Some("sklep"), Decision::Allow, "--all")
+        .is_err());
+    assert!(cli
+        .remove_rule(Some("sklep"), Some("r 1; x"), None)
+        .is_err());
+    assert!(cli.remove_rule(Some("sklep"), None, None).is_err());
+
+    std::fs::write(
+        dir.join("ports.json"),
+        r#"[{"host_port":8080,"sandbox_port":3000}]"#,
+    )
+    .unwrap();
+    assert_eq!(cli.ports("sklep").unwrap()[0].host_port, Some(8080));
+    cli.publish("sklep", "8080:3000").unwrap();
+    cli.unpublish("sklep", "8080:3000").unwrap();
+    assert!(cli.publish("sklep", "8080:3000 --x").is_err());
+
+    std::fs::write(
+        dir.join("secrets.json"),
+        r#"[{"service":"github","scope":"global"}]"#,
+    )
+    .unwrap();
+    assert_eq!(cli.secrets().unwrap()[0].name, "github");
+
+    let calls = std::fs::read_to_string(dir.join("calls.log")).unwrap();
+    for expected in [
+        "policy ls sklep --wide --json\n",
+        "policy ls sklep --wide\n",
+        "policy allow network --sandbox sklep api.example.com,*.npmjs.org\n",
+        "policy deny network ads.example.com\n",
+        "policy rm network --sandbox sklep --id r-1\n",
+        "policy rm network --resource ads.example.com\n",
+        "port ls sklep --format json\n",
+        "port publish sklep 8080:3000\n",
+        "port unpublish sklep 8080:3000\n",
+        "secret ls --json\n",
+    ] {
+        assert!(calls.contains(expected), "{expected}\n{calls}");
+    }
+    assert!(!calls.contains("--all"));
     let _ = std::fs::remove_dir_all(dir);
 }

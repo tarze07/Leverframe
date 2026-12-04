@@ -5,6 +5,9 @@ Format oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numer
 ## [Unreleased]
 
 ### Dodane
+- **Sieć, porty i sekrety sandboksu** ([#131](https://github.com/tarze07/Leverframe/issues/131), epika [#128](https://github.com/tarze07/Leverframe/issues/128)): rozwijane szczegóły w widoku „Sandboxy”. Reguły sieci (`sbx policy`): lista z decyzją, źródłem i zakresem, dodawanie hostów (dla sandboksu albo wszystkich) i usuwanie własnych reguł; przy nieznanym formacie – tabela `sbx policy ls --wide`. Porty (`sbx port`): przekierowania, nowe `8080:3000`, usuwanie, „Otwórz w przeglądarce”. Sekrety (`sbx secret`): same nazwy; „Ustaw sekret…” otwiera terminal z `sbx secret set`, wartość wpisuje się w CLI.
+
+### Dodane
 - **Terminal i agent w sandboksie** ([#130](https://github.com/tarze07/Leverframe/issues/130), epika [#128](https://github.com/tarze07/Leverframe/issues/128)): sandboksy Docker Sandboxes są profilami terminali (rodzaj `sandbox`, grupa „Sandboxy”): terminal przez `sbx exec -it` w folderze sandboksu, agenci z katalogu uruchamiani w nim jak w kontenerze, wykrywanie agentów przez `sbx exec -i … sh -s`, sesje w historii z profilem, agentem i folderem, logi agentów z sandboksu w historii („Sandbox: …”). W widoku „Sandboxy”: Terminal, Agent sandboksu (`sbx run --name`) i „Kopiuj pliki” (`sbx cp` w obie strony); w drzewie plików „Kopiuj do sandboksu…”.
 
 ### Dodane

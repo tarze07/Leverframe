@@ -1027,6 +1027,62 @@ describe("Leverframe", () => {
       await setting("sbxPath", "").catch(() => undefined);
     }
   });
+
+  it("adds and removes a sandbox's network rule and publishes a port (#131)", async () => {
+    const setting = (key, value) =>
+      app.exec(`return window.__TAURI_INTERNALS__.invoke('settings_update', { key: arguments[0], value: arguments[1] }).then(() => true)`, [key, value]);
+    const view = 'aside[aria-label="Sandboxy"]';
+    const row = `${view} li[aria-label="Sandbox net"]`;
+    const calls = () => readFileSync(join(env.home, "sbx-calls.txt"), "utf8");
+    const type = (selector, value) =>
+      app.exec(
+        `const i = document.querySelector(arguments[0]);
+         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, arguments[1]);
+         i.dispatchEvent(new Event('input', { bubbles: true }));`,
+        [selector, value],
+      );
+    mkdirSync(join(env.home, ".sbx-fake"), { recursive: true });
+    writeFileSync(join(env.home, ".sbx-fake", "net"), `claude running ${env.project}\n`);
+    try {
+      await setting("sbxPath", join(env.home, "sbx", "sbx"));
+      await showView("Pliki");
+      await showView("Sandboxy");
+      await app.exec(`document.querySelector('${view} button[aria-label="Odśwież"]').click()`);
+      await app.waitFor(`return !!document.querySelector('${row}')`, 20_000);
+      await app.click(`${row} button`, "Szczegóły net");
+
+      // Network: allow a host for this sandbox, then remove the rule.
+      const ruleForm = `${row} form[aria-label="Nowa reguła sieci net"]`;
+      await app.waitFor(`return !!document.querySelector('${ruleForm}') && document.querySelector('${row}').innerText.includes('Brak reguł')`, 20_000);
+      await type(`${ruleForm} input[aria-label="Host"]`, "api.example.com");
+      await app.exec(`document.querySelector('${ruleForm} button[type=submit]').click()`);
+      const rule = `${row} li[aria-label="Zezwól api.example.com"]`;
+      await app.waitFor(`return !!document.querySelector('${rule}')`, 20_000);
+      assert.match(await app.exec(`return document.querySelector('${rule}').innerText`), /ten sandbox/);
+      assert.ok(calls().includes("policy allow network --sandbox net api.example.com\n"), calls());
+      await app.click(`${rule} button`, "Usuń regułę");
+      await app.waitFor(`return !document.querySelector('${rule}')`, 20_000);
+      assert.match(calls(), /^policy rm network --sandbox net --id r\d+$/m);
+
+      // Ports: publish 8080 → 3000, then stop forwarding it.
+      const portForm = `${row} form[aria-label="Nowe przekierowanie net"]`;
+      await type(`${portForm} input[aria-label="Port"]`, "8080:3000");
+      await app.exec(`document.querySelector('${portForm} button[type=submit]').click()`);
+      const port = `${row} li[aria-label="Port 8080:3000"]`;
+      await app.waitFor(`return !!document.querySelector('${port}')`, 20_000);
+      assert.ok(await app.exec(`return !!document.querySelector('${port} button[aria-label="Otwórz http://localhost:8080 w przeglądarce"]')`));
+      assert.ok(calls().includes("port publish net 8080:3000\n"), calls());
+      await app.click(`${port} button`, "Usuń przekierowanie");
+      await app.waitFor(`return !document.querySelector('${port}')`, 20_000);
+      assert.ok(calls().includes("port unpublish net 8080:3000\n"), calls());
+
+      // Secrets: names only.
+      await app.waitFor(`return document.querySelector('${row} ul[aria-label="Sekrety net"]')?.innerText.includes('github')`, 20_000);
+      assert.doesNotMatch(await app.exec(`return document.querySelector('${row}').innerText`), /gho_/);
+    } finally {
+      await setting("sbxPath", "").catch(() => undefined);
+    }
+  });
 });
 
 /** Waits until settings.json has the value (the app saved it). */

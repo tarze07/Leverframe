@@ -6,8 +6,13 @@
 
 pub mod commands;
 mod profiles;
+mod settings;
 
 pub use profiles::{copy_args, exec_args, profile_id, terminal_args, CopyDirection, CopySpec};
+pub use settings::{
+    parse_ports, parse_rules, parse_secrets, valid_hosts, valid_port_spec, valid_secret_name,
+    Decision, NetworkRule, NetworkRules, PortMapping, SecretEntry,
+};
 
 use std::io::Read;
 use std::process::{Command, Stdio};
