@@ -67,6 +67,8 @@ describe("startTaskRun (#107, #108)", () => {
         { id: "local:bash", name: "bash", kind: "local", command: "/bin/bash", args: [], source: "detected" },
         { id: "ssh:srv", name: "srv", kind: "ssh", command: "ssh", args: [], source: "detected" },
         { id: "docker:api", name: "api", kind: "container", command: "docker", args: [], source: "detected", container: { name: "api", autoStart: true } },
+        { id: "sandbox:sklep", name: "sklep", kind: "sandbox", command: "sbx", args: [], source: "detected", sandbox: { name: "sklep", workspace: "/home/me/sklep", agent: "claude" } },
+        { id: "sandbox:pusty", name: "pusty", kind: "sandbox", command: "sbx", args: [], source: "detected", sandbox: { name: "pusty", workspace: null, agent: "claude" } },
       ],
       defaultProfileId: "local:bash",
     } as Partial<ReturnType<typeof useProfilesStore.getState>>);
@@ -111,6 +113,20 @@ describe("startTaskRun (#107, #108)", () => {
     const global = { ...task, scope: "global" as const, path: "/data/tasks/1-eksport-csv.md" };
     await startTaskRun({ task: global, agentId: "claude", profileId: "docker:api", mode: "chat", cwd: "/home/me/sklep" });
     expect(invoke).toHaveBeenCalledWith("tasks_copy_to", { scope: "global", file: "1-eksport-csv.md", profileId: "docker:api", dir: "/workspace" });
+  });
+
+  it("uses the task file in a sandbox's workspace, else a copy in the sandbox's home (#132)", async () => {
+    await startTaskRun({ task, agentId: "claude", profileId: "sandbox:sklep", mode: "terminal", cwd: "/home/me/sklep" });
+    expect(invoke).not.toHaveBeenCalledWith("tasks_copy_to", expect.anything());
+    expect(openAgent).toHaveBeenCalledWith("claude", {
+      profileId: "sandbox:sklep",
+      cwd: "/home/me/sklep",
+      prompt: expect.stringContaining("w pliku /home/me/sklep/.leverframe/tasks/1-eksport-csv.md"),
+    });
+
+    await startTaskRun({ task, agentId: "claude", profileId: "sandbox:pusty", mode: "chat", cwd: "/home/me/sklep" });
+    expect(invoke).toHaveBeenCalledWith("tasks_copy_to", { scope: "project", file: "1-eksport-csv.md", profileId: "sandbox:pusty", dir: "~" });
+    expect(invoke).toHaveBeenCalledWith("tasks_add_run", expect.objectContaining({ run: expect.objectContaining({ profile: "sandbox:pusty", remote: "/srv/app/.leverframe/tasks/1-eksport-csv.md" }) }));
   });
 });
 

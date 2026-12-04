@@ -16,6 +16,19 @@ pub enum FsKind {
     /// A Docker container: its files are reached through its bind mounts (the project folder),
     /// its commands through `docker exec`.
     Container(ContainerFs),
+    /// A Docker Sandbox (#132): its workspace is the project folder at the same path, so files
+    /// there are this machine's; its commands run through `sbx exec`.
+    Sandbox(SandboxFs),
+}
+
+/// The sandbox of an ACP session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SandboxFs {
+    /// The sbx CLI.
+    pub program: String,
+    pub name: String,
+    /// The primary workspace: a folder of this machine, at the same path in the sandbox.
+    pub workspace: String,
 }
 
 /// The container of an ACP session.
@@ -59,6 +72,20 @@ pub fn to_local(kind: &FsKind, agent_path: &str) -> Result<PathBuf, String> {
                 "\\\\wsl.localhost\\{distro}\\{}",
                 parts.join("\\")
             )))
+        }
+        FsKind::Sandbox(s) => {
+            if !agent_path.starts_with('/') {
+                return Err(format!("Ścieżka musi być bezwzględna: {agent_path}"));
+            }
+            let path = lexical(Path::new(agent_path));
+            if path.starts_with(lexical(Path::new(&s.workspace))) {
+                Ok(path)
+            } else {
+                Err(format!(
+                    "{agent_path} jest tylko w sandboksie {} (poza folderem projektu)",
+                    s.name
+                ))
+            }
         }
         FsKind::Container(c) => {
             if !agent_path.starts_with('/') {
@@ -287,6 +314,23 @@ mod tests {
             .contains("tylko w kontenerze sklep"));
         assert!(to_local(&kind, "/root/.claude.json").is_err());
         assert!(to_local(&kind, "/workspace/../etc/passwd").is_err());
+        assert!(to_local(&kind, "src/a.ts").is_err());
+    }
+
+    #[test]
+    fn sandbox_paths_are_local_only_inside_the_workspace() {
+        let kind = FsKind::Sandbox(SandboxFs {
+            program: "sbx".into(),
+            name: "sklep".into(),
+            workspace: "/home/me/sklep".into(),
+        });
+        assert_eq!(
+            to_local(&kind, "/home/me/sklep/src/../a.ts").unwrap(),
+            PathBuf::from("/home/me/sklep/a.ts")
+        );
+        let err = to_local(&kind, "/home/agent/.bashrc").unwrap_err();
+        assert!(err.contains("tylko w sandboksie sklep"), "{err}");
+        assert!(to_local(&kind, "/home/me/sklepik/a").is_err());
         assert!(to_local(&kind, "src/a.ts").is_err());
     }
 }

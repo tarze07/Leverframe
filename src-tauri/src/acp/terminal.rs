@@ -240,6 +240,20 @@ pub fn spawn_options(
                 command_script(req),
             );
         }
+        FsKind::Sandbox(s) => {
+            // `sbx exec -it <sandbox> sh -c …` in the agent's folder there.
+            let mut script =
+                String::from("TERM=xterm-256color COLORTERM=truecolor; export TERM COLORTERM\n");
+            if let Some(dir) = agent_cwd {
+                script.push_str(&format!(
+                    "cd -- '{}' || exit 1\n",
+                    dir.replace('\'', r"'\''")
+                ));
+            }
+            script.push_str(&command_script(req));
+            opts.program = Some(s.program.clone());
+            opts.args = crate::sbx::exec_args(&s.name, true, &script);
+        }
         FsKind::Local if windows => {
             // cmd.exe finds npm's .cmd shims; the agent's words are passed one by one.
             let mut args = vec!["/d".to_string(), "/c".to_string(), req.command.clone()];
@@ -421,5 +435,22 @@ mod tests {
         r.cwd = Some("/workspace/api".into());
         let o = spawn_options(&kind, &r, Some("/workspace"), false).unwrap();
         assert_eq!(o.args[3], "/workspace/api");
+    }
+
+    #[test]
+    fn sandbox_commands_run_with_sbx_exec_in_the_agent_folder() {
+        let kind = FsKind::Sandbox(crate::acp::fs::SandboxFs {
+            program: "/opt/sbx".into(),
+            name: "sklep".into(),
+            workspace: "/home/me/sklep".into(),
+        });
+        let o =
+            spawn_options(&kind, &req("npm", &["test"]), Some("/home/me/sklep"), false).unwrap();
+        assert_eq!(o.program.as_deref(), Some("/opt/sbx"));
+        assert_eq!(&o.args[..5], ["exec", "-it", "sklep", "sh", "-c"]);
+        assert!(o.args[5].contains("export TERM COLORTERM\n"));
+        assert!(o.args[5].contains("cd -- '/home/me/sklep' || exit 1\n"));
+        assert!(o.args[5].ends_with("exec 'npm' 'test'\n"));
+        assert_eq!(o.cwd, None);
     }
 }

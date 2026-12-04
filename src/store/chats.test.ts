@@ -35,6 +35,7 @@ describe("conversations in a container", () => {
       profiles: [
         { id: "local:bash", name: "bash", kind: "local", command: "/bin/bash", args: [], source: "detected" },
         { id: "container:sklep", name: "sklep", kind: "container", command: "docker", args: [], source: "detected", container: { name: "sklep", autoStart: false } },
+        { id: "sandbox:box", name: "box", kind: "sandbox", command: "sbx", args: [], source: "detected", sandbox: { name: "box", workspace: "/home/me/sklep", agent: "claude" } },
       ],
       defaultProfileId: "local:bash",
     } as Partial<ReturnType<typeof useProfilesStore.getState>>);
@@ -55,6 +56,17 @@ describe("conversations in a container", () => {
     // Only in the container (a volume is not a folder of this machine).
     expect(chatToLocal(id, "/root/.claude.json")).toBeNull();
     expect(chatToLocal(id, "/etc/hosts")).toBeNull();
+  });
+
+  it("opens only the files of a sandbox's workspace (#132)", async () => {
+    const id = createChat({ agentId: "claude", profileId: "sandbox:box", cwd: "/home/me/sklep" });
+    await vi.waitFor(() => expect(startAcp).toHaveBeenCalledTimes(1));
+    expect(invoke).not.toHaveBeenCalledWith("docker_prepare_container", expect.anything());
+    emitters[0]({ type: "sessionReady", sessionId: "s1", cwd: "/home/me/sklep/api", modes: null, configOptions: null });
+    expect(chatToLocal(id, "/home/me/sklep/src/app.ts")).toBe("/home/me/sklep/src/app.ts");
+    expect(chatToLocal(id, "src/app.ts")).toBe("/home/me/sklep/api/src/app.ts");
+    expect(chatToLocal(id, "/home/agent/.claude.json")).toBeNull();
+    expect(chatToLocal(id, "/home/me/sklep/../inny/a")).toBeNull();
   });
 
   it("does not start the agent when the user keeps the container stopped", async () => {

@@ -1083,6 +1083,92 @@ describe("Leverframe", () => {
       await setting("sbxPath", "").catch(() => undefined);
     }
   });
+
+  it("runs an agent on a task in a sandbox: conversation through sbx exec, terminal, statuses (#132)", async () => {
+    const setting = (key, value) =>
+      app.exec(`return window.__TAURI_INTERNALS__.invoke('settings_update', { key: arguments[0], value: arguments[1] }).then(() => true)`, [key, value]);
+    const chat = "[data-testid=agent-chat]";
+    const group = '[role=group][aria-label="Uruchom agenta: zadanie #1"]';
+    const title = "Zadanie w sandboksie";
+    const file = join(env.project, ".leverframe", "tasks", "1-zadanie-w-sandboksie.md");
+    const calls = () => readFileSync(join(env.home, "sbx-calls.txt"), "utf8");
+    const waitFile = async (pattern, timeout = 20_000) => {
+      const end = Date.now() + timeout;
+      while (Date.now() < end) {
+        if (existsSync(file) && pattern.test(readFileSync(file, "utf8"))) return;
+        await sleep(150);
+      }
+      assert.fail(`${file} does not match ${pattern}: ${existsSync(file) ? readFileSync(file, "utf8") : "(none)"}`);
+    };
+    const select = (label, value) =>
+      app.exec(
+        `const s = document.querySelector('${group} select[aria-label="' + arguments[0] + '"]');
+         Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, arguments[1]);
+         s.dispatchEvent(new Event('change', { bubbles: true }));`,
+        [label, value],
+      );
+    const openRunForm = async () => {
+      await app.exec(`document.querySelector('button[aria-label="Uruchom agenta: ${title}"]').click()`);
+      await app.waitFor(`return !!document.querySelector('${group} option[value="sandbox:box"]')`, 20_000);
+      await select("Agent", "claude");
+      await select("Profil", "sandbox:box");
+    };
+    mkdirSync(join(env.home, ".sbx-fake"), { recursive: true });
+    writeFileSync(join(env.home, ".sbx-fake", "box"), `claude running ${env.project}\n`);
+    rmSync(join(env.home, "sbx-calls.txt"), { force: true });
+    try {
+      await setting("sbxPath", join(env.home, "sbx", "sbx"));
+      // The sandbox list refreshes the profiles.
+      await showView("Pliki");
+      await showView("Sandboxy");
+      await app.exec(`document.querySelector('aside[aria-label="Sandboxy"] button[aria-label="Odśwież"]').click()`);
+      await app.waitFor(`return !!document.querySelector('aside[aria-label="Sandboxy"] li[aria-label="Sandbox box"]')`, 20_000);
+
+      await showView("Zadania");
+      await app.click('[aria-label="Lista zadań"] button', "Projekt");
+      await app.waitFor("return !!document.querySelector('button[aria-label=\"Nowe zadanie…\"]:not([disabled])')", 20_000);
+      await app.exec(`document.querySelector('button[aria-label="Nowe zadanie…"]').click()`);
+      await app.waitFor("return !!document.querySelector('form[aria-label=\"Nowe zadanie\"] input')");
+      await app.exec(
+        `const i = document.querySelector('form[aria-label="Nowe zadanie"] input');
+         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, arguments[0]);
+         i.dispatchEvent(new Event('input', { bubbles: true }));`,
+        [title],
+      );
+      await app.exec(`document.querySelector('form[aria-label="Nowe zadanie"] button[type=submit]').click()`);
+      await app.waitFor(`return !!document.querySelector('li[aria-label="#1 ${title}"]')`, 20_000);
+
+      // Conversation: the ACP adapter runs through `sbx exec -i box`, the task file is in the
+      // sandbox's workspace (the project), so it is not copied.
+      await openRunForm();
+      await app.click(`${group} button`, "Uruchom");
+      await app.waitFor(
+        `return [...document.querySelectorAll('${chat} [role=log]')].some(l => l.textContent.includes('Echo: Wykonaj zadanie opisane w pliku ' + arguments[0]))`,
+        30_000,
+        [file],
+      );
+      assert.match(calls(), /^exec -i box sh -c [\s\S]*exec 'claude-agent-acp'/m);
+      assert.doesNotMatch(calls(), /^cp /m);
+      await waitFile(/\nstatus: review\n/);
+      assert.match(readFileSync(file, "utf8"), /profile: "sandbox:box", mode: "chat"/);
+
+      // Terminal: the agent in the sandbox's folder, with the message.
+      const args = join(env.home, "claude-args.txt");
+      rmSync(args, { force: true });
+      await openRunForm();
+      await app.click(`${group} label`, "Terminal");
+      await app.click(`${group} button`, "Uruchom");
+      for (let i = 0; i < 150 && !existsSync(args); i++) await sleep(100);
+      assert.ok(readFileSync(args, "utf8").startsWith(`Wykonaj zadanie opisane w pliku ${file} (${title})`), readFileSync(args, "utf8"));
+      await waitFile(/\nstatus: doing\n[\s\S]*profile: "sandbox:box", mode: "terminal"/);
+      assert.equal(readFileSync(join(env.home, "claude-ran.txt"), "utf8").trim(), env.project);
+      assert.match(calls(), /^exec -it box sh -c /m);
+    } finally {
+      await setting("sbxPath", "").catch(() => undefined);
+      rmSync(join(env.project, ".leverframe"), { recursive: true, force: true });
+      rmSync(join(env.home, "claude-args.txt"), { force: true });
+    }
+  });
 });
 
 /** Waits until settings.json has the value (the app saved it). */

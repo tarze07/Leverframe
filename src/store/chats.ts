@@ -102,7 +102,8 @@ export const isWaiting = (s: ChatState) => s.permissions.length + s.fileApproval
 
 /**
  * A path the agent mentions, as a file this machine can open: none on SSH hosts, in a container
- * through its bind mounts (none for files only in the container).
+ * through its bind mounts (none for files only in the container), in a sandbox only in its
+ * workspace (the project folder, at the same path).
  */
 export function chatToLocal(id: string, path: string): string | null {
   const chat = chatById(id);
@@ -112,6 +113,13 @@ export function chatToLocal(id: string, path: string): string | null {
   if (profile?.kind === "container") {
     const mounts = runtimes.get(id)?.mounts;
     return mounts ? hostPath(mounts, path, chat.state.cwd, isWindows()) : null;
+  }
+  if (profile?.kind === "sandbox") {
+    const workspace = profile.sandbox?.workspace;
+    const abs = path.startsWith("/") ? path : chat.state.cwd ? `${chat.state.cwd.replace(/\/+$/, "")}/${path}` : null;
+    if (!workspace || isWindows() || !abs) return null;
+    const inside = abs === workspace || abs.startsWith(`${workspace.replace(/\/+$/, "")}/`);
+    return inside && !abs.split("/").includes("..") ? abs : null;
   }
   return profile?.kind === "ssh" ? null : logFilePath(path, chat.state.cwd, profile?.id ?? "");
 }

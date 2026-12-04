@@ -5,6 +5,9 @@ Format oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numer
 ## [Unreleased]
 
 ### Dodane
+- **Rozmowa i zadania w sandboksie** ([#132](https://github.com/tarze07/Leverframe/issues/132), epika [#128](https://github.com/tarze07/Leverframe/issues/128)): tryb rozmowy (ACP) z agentem w Docker Sandbox – adapter ACP uruchamiany przez `sbx exec -i`, w folderze projektu, gdy leży w folderze sandboksu (pliki, zgody i „Otwórz plik” na tym komputerze, polecenia terminala agenta przez `sbx exec -it`), inaczej na plikach sandboksu. „Uruchom agenta…” na zadaniu z profilem sandboksu: plik zadania z folderu projektu albo kopia w sandboksie, pierwsza wiadomość, statusy i „Pobierz wynik”. Nowy dokument [docs/SBX.md](docs/SBX.md): instalacja `sbx` w Windows 11, Ubuntu 24.04 i macOS oraz lista ręcznych sprawdzeń.
+
+### Dodane
 - **Sieć, porty i sekrety sandboksu** ([#131](https://github.com/tarze07/Leverframe/issues/131), epika [#128](https://github.com/tarze07/Leverframe/issues/128)): rozwijane szczegóły w widoku „Sandboxy”. Reguły sieci (`sbx policy`): lista z decyzją, źródłem i zakresem, dodawanie hostów (dla sandboksu albo wszystkich) i usuwanie własnych reguł; przy nieznanym formacie – tabela `sbx policy ls --wide`. Porty (`sbx port`): przekierowania, nowe `8080:3000`, usuwanie, „Otwórz w przeglądarce”. Sekrety (`sbx secret`): same nazwy; „Ustaw sekret…” otwiera terminal z `sbx secret set`, wartość wpisuje się w CLI.
 
 ### Dodane

@@ -150,6 +150,48 @@ pub(crate) fn container_fs(
     (workdir, fs)
 }
 
+/// The folder of a conversation in a sandbox and its file access (#132). The sandbox mounts its
+/// workspace at the same path, so the agent works on this machine's files there: in the project
+/// folder when it is inside the workspace, else in the workspace. On Windows (paths differ in the
+/// Linux sandbox) and without a workspace, the agent keeps its own files and commands, in the
+/// sandbox's own folder – as on an SSH host.
+pub fn sandbox_session(
+    profile: &Profile,
+    local_cwd: Option<&std::path::Path>,
+    windows: bool,
+) -> Result<(String, Option<FsKind>), String> {
+    let target = profile
+        .sandbox
+        .as_ref()
+        .ok_or_else(|| format!("{} nie jest profilem sandboksu", profile.name))?;
+    let workspace = target
+        .workspace
+        .as_deref()
+        .filter(|w| !windows && w.starts_with('/'));
+    let Some(workspace) = workspace else {
+        return Ok((crate::sbx::SANDBOX_HOME.into(), None));
+    };
+    let inside = local_cwd
+        .map(crate::acp::fs::lexical)
+        .filter(|d| d.starts_with(crate::acp::fs::lexical(std::path::Path::new(workspace))));
+    let dir = inside
+        .map(|d| d.to_string_lossy().into_owned())
+        .unwrap_or_else(|| workspace.to_string());
+    let program = if profile.command.is_empty() {
+        "sbx".to_string()
+    } else {
+        profile.command.clone()
+    };
+    Ok((
+        dir,
+        Some(FsKind::Sandbox(crate::acp::fs::SandboxFs {
+            program,
+            name: target.name.clone(),
+            workspace: workspace.to_string(),
+        })),
+    ))
+}
+
 /// The command with the agent's variables: `env NAME=value … program` (POSIX scripts on this
 /// machine, in WSL, on SSH hosts and in containers), or variables of the process (`windows_local`:
 /// cmd.exe starts the agent).
@@ -222,19 +264,15 @@ pub async fn acp_start(
         Some(id) => Some(crate::profiles::commands::resolve(&app, id).await?),
         None => crate::profiles::commands::with_profiles(&app, |p| p.default_profile()).await?,
     };
-    if let Some(p) = profile.as_ref().filter(|p| p.kind == ProfileKind::Sandbox) {
-        return Err(format!(
-            "Tryb rozmowy w sandboksie {} nie jest jeszcze dostępny – uruchom agenta w terminalu.",
-            p.name
-        ));
-    }
     let local_cwd = request.cwd.clone().or_else(crate::pty::home_dir);
-    let container = match profile
-        .as_ref()
-        .filter(|p| p.kind == ProfileKind::Container)
-    {
-        Some(p) => Some(container_session(&settings, p, local_cwd.clone()).await?),
-        None => None,
+    let container = match profile.as_ref().map(|p| (p, p.kind)) {
+        Some((p, ProfileKind::Container)) => {
+            Some(container_session(&settings, p, local_cwd.clone()).await?)
+        }
+        Some((p, ProfileKind::Sandbox)) => {
+            Some(sandbox_session(p, local_cwd.as_deref(), cfg!(windows))?)
+        }
+        _ => None,
     };
     let remote_dir = match &container {
         Some((workdir, _)) => Some(workdir.clone()),
@@ -254,7 +292,9 @@ pub async fn acp_start(
     let windows_local = cfg!(windows)
         && !matches!(
             profile.as_ref().map(|p| p.kind),
-            Some(ProfileKind::Wsl | ProfileKind::Ssh | ProfileKind::Container)
+            Some(
+                ProfileKind::Wsl | ProfileKind::Ssh | ProfileKind::Container | ProfileKind::Sandbox
+            )
         );
     let (command, process_env) = with_agent_env(command, &agent_env, windows_local);
     let mut launch = launch_for(
@@ -635,5 +675,55 @@ mod tests {
             Some(std::path::Path::new("/home/me/sklep")),
         );
         assert_eq!((dir.as_str(), fs), ("/workspace", None));
+    }
+
+    #[test]
+    fn sandbox_sessions_work_in_the_project_folder_inside_the_workspace() {
+        let mut p = crate::profiles::Profile {
+            id: "sandbox:sklep".into(),
+            name: "sklep".into(),
+            kind: ProfileKind::Sandbox,
+            command: "/opt/sbx".into(),
+            args: vec![],
+            env: Default::default(),
+            cwd: None,
+            icon: None,
+            description: None,
+            ssh: None,
+            container: None,
+            sandbox: Some(crate::profiles::SandboxTarget {
+                name: "sklep".into(),
+                workspace: Some("/home/me/sklep".into()),
+                agent: None,
+            }),
+            source: crate::profiles::ProfileSource::Detected,
+        };
+        let fs = Some(FsKind::Sandbox(crate::acp::fs::SandboxFs {
+            program: "/opt/sbx".into(),
+            name: "sklep".into(),
+            workspace: "/home/me/sklep".into(),
+        }));
+        let inside = PathBuf::from("/home/me/sklep/api");
+        // POSIX paths of this machine (on Windows the workspace is never used, below).
+        if !cfg!(windows) {
+            assert_eq!(
+                sandbox_session(&p, Some(&inside), false).unwrap(),
+                ("/home/me/sklep/api".to_string(), fs.clone())
+            );
+            let outside = PathBuf::from("/home/me/inny");
+            assert_eq!(
+                sandbox_session(&p, Some(&outside), false).unwrap(),
+                ("/home/me/sklep".to_string(), fs)
+            );
+        }
+        // Windows paths are not the sandbox's: the agent keeps its own files.
+        assert_eq!(
+            sandbox_session(&p, Some(&inside), true).unwrap(),
+            (crate::sbx::SANDBOX_HOME.to_string(), None)
+        );
+        p.sandbox.as_mut().unwrap().workspace = None;
+        assert_eq!(sandbox_session(&p, None, false).unwrap().1, None);
+        p.sandbox = None;
+        assert!(sandbox_session(&p, None, false).is_err());
     }
 }

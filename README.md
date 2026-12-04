@@ -190,7 +190,7 @@ Każdy sandbox jest też **profilem terminala** (grupa „Sandboxy” w „Termi
 - **Porty** – przekierowania (`sbx port ls`), nowe w postaci `8080:3000` (port tego komputera : port w sandboksie) albo sam `3000` (wolny port wybierze system), usuwanie i „Otwórz w przeglądarce” (`http://localhost:<port>`). Serwer w sandboksie musi działać.
 - **Sekrety** – nazwy sekretów globalnych i tego sandboksu (`sbx secret ls`, bez wartości). „Ustaw sekret…” otwiera terminal z `sbx secret set <usługa>` (opcjonalnie `--sandbox`): wartość wpisujesz w programie `sbx`, Leverframe jej nie widzi ani nie zapisuje.
 
-Tryb rozmowy (ACP) w sandboksie – w kolejnym etapie epiki [#128](https://github.com/tarze07/Leverframe/issues/128).
+**Rozmowa (ACP)** z agentem w sandboksie działa, gdy w sandboksie jest adapter ACP agenta (np. `claude-agent-acp`): Leverframe uruchamia go przez `sbx exec -i`. Rozmowa startuje w folderze projektu, jeśli leży w folderze sandboksu (zamontowanym pod tą samą ścieżką) – wtedy pliki, zgody i różnice działają jak lokalnie, a polecenia terminala agenta idą przez `sbx exec -it`; inaczej (i w Windows) agent pracuje na własnych plikach sandboksu. **Zadania** („Uruchom agenta…”) z profilem sandboksu dostają pełną ścieżkę pliku zadania z folderu projektu albo jego kopię w `~` sandboksu („Pobierz wynik” jak w kontenerze). Instalacja w Windows 11, Ubuntu 24.04 i macOS oraz lista ręcznych sprawdzeń z prawdziwym `sbx`: [docs/SBX.md](docs/SBX.md).
 
 ## Układ okna
 
