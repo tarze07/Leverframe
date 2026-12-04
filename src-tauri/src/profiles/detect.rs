@@ -26,6 +26,7 @@ fn detected(
         description: None,
         ssh: None,
         container: None,
+        sandbox: None,
         source: ProfileSource::Detected,
     }
 }

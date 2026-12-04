@@ -237,6 +237,13 @@ pub fn resolve_request(
             opts.args = args;
             opts.cwd = None;
         }
+        if let (ProfileKind::Sandbox, Some(target)) = (profile.kind, &profile.sandbox) {
+            // `sbx exec` starts in the sandbox's workspace: that folder goes to the history.
+            opts.cwd = None;
+            if let Some(dir) = &target.workspace {
+                opts.meta.cwd = Some(dir.clone());
+            }
+        }
     }
     // The program found in the profile, with the user's arguments and variables.
     let agent_command = match agent {
@@ -407,6 +414,7 @@ mod tests {
                 description: None,
                 ssh: None,
                 container: None,
+                sandbox: None,
                 source: ProfileSource::Detected,
             }]
         })
@@ -573,6 +581,7 @@ mod tests {
             description: None,
             ssh: None,
             container: None,
+            sandbox: None,
             source: ProfileSource::User,
         };
         let resolved = |agent: Option<&str>| Resolved {
@@ -637,6 +646,7 @@ mod tests {
                 icon: None,
                 description: None,
                 ssh: None,
+                sandbox: None,
                 container: Some(crate::profiles::ContainerTarget {
                     name: "sklep".into(),
                     auto_start: true,
@@ -665,6 +675,47 @@ mod tests {
             Some("/home/me/sklep/src"),
             "but it is the session's"
         );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn sandbox_profiles_run_sbx_exec_and_record_the_sandbox_folder() {
+        let dir = std::env::temp_dir().join(format!("lf-pty-sandbox-{}", std::process::id()));
+        let svc = ProfileService::with_detector(&dir, || {
+            vec![Profile {
+                id: "sandbox:sklep".into(),
+                name: "sklep".into(),
+                kind: ProfileKind::Sandbox,
+                command: String::new(),
+                args: vec![],
+                env: BTreeMap::new(),
+                cwd: None,
+                icon: None,
+                description: None,
+                ssh: None,
+                container: None,
+                sandbox: Some(crate::profiles::SandboxTarget {
+                    name: "sklep".into(),
+                    workspace: Some("/home/me/sklep".into()),
+                    agent: Some("claude".into()),
+                }),
+                source: ProfileSource::Detected,
+            }]
+        });
+        svc.settings()
+            .set("sbxPath", serde_json::Value::String("/opt/sbx".into()))
+            .unwrap();
+        let mut req = request();
+        req.profile_id = Some("sandbox:sklep".into());
+        req.cwd = Some(PathBuf::from("/home/me/inny"));
+        req.agent_id = Some("claude".into());
+        let r = resolve_request(req, &svc, &agents()).unwrap();
+        assert_eq!(r.opts.program.as_deref(), Some("/opt/sbx"));
+        assert_eq!(r.opts.args, crate::sbx::terminal_args("sklep"));
+        assert_eq!(r.opts.cwd, None);
+        assert_eq!(r.opts.meta.cwd.as_deref(), Some("/home/me/sklep"));
+        assert_eq!(r.opts.meta.profile_id.as_deref(), Some("sandbox:sklep"));
+        assert_eq!(r.opts.meta.agent_id.as_deref(), Some("claude"));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

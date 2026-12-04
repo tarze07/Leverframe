@@ -950,6 +950,7 @@ mod agents_in_containers {
             icon: None,
             description: None,
             ssh: None,
+            sandbox: None,
             container: Some(ContainerTarget {
                 name: container.into(),
                 auto_start: true,

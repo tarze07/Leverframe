@@ -1202,6 +1202,7 @@ fn real_docker_conversation_when_available() {
             icon: None,
             description: None,
             ssh: None,
+            sandbox: None,
             container: Some(ContainerTarget {
                 name: name.clone(),
                 auto_start: true,

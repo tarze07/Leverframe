@@ -222,6 +222,12 @@ pub async fn acp_start(
         Some(id) => Some(crate::profiles::commands::resolve(&app, id).await?),
         None => crate::profiles::commands::with_profiles(&app, |p| p.default_profile()).await?,
     };
+    if let Some(p) = profile.as_ref().filter(|p| p.kind == ProfileKind::Sandbox) {
+        return Err(format!(
+            "Tryb rozmowy w sandboksie {} nie jest jeszcze dostępny – uruchom agenta w terminalu.",
+            p.name
+        ));
+    }
     let local_cwd = request.cwd.clone().or_else(crate::pty::home_dir);
     let container = match profile
         .as_ref()
@@ -467,6 +473,7 @@ mod tests {
             description: None,
             ssh: None,
             container: None,
+            sandbox: None,
             source: ProfileSource::Detected,
         };
         assert_eq!(fs_kind(None), Some(FsKind::Local));

@@ -35,6 +35,19 @@ export interface SandboxSpec {
   clone: boolean;
 }
 
+/** A copy between a file or folder of this machine and an absolute path in a sandbox (`sbx cp`). */
+export interface CopySpec {
+  sandbox: string;
+  direction: "toSandbox" | "fromSandbox";
+  /** File or folder of this machine: the source, or the destination folder. */
+  local: string;
+  /** Absolute path in the sandbox. */
+  path: string;
+}
+
+/** Where a mountless sandbox keeps its files (Docker's templates). */
+export const SANDBOX_HOME = "/home/agent/workspace";
+
 /** Agents `sbx` can start (its launchers). */
 export const SBX_AGENTS: { id: string; label: string }[] = [
   { id: "claude", label: "Claude Code" },
@@ -55,6 +68,7 @@ export const sbxClient = {
   create: (spec: SandboxSpec, onEvent: (e: JobEvent) => void) =>
     invoke<number>("sbx_create", { spec, onEvent: new Channel<JobEvent>(onEvent) }),
   cancel: (jobId: number) => invoke<void>("docker_cancel", { job: jobId }),
+  copy: (spec: CopySpec) => invoke<void>("sbx_copy", { spec }),
 };
 
 /** A sandbox name made of a folder's name: lower case, letters, digits and `-`. */

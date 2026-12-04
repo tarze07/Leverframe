@@ -184,6 +184,12 @@ export function AgentsView() {
                 Agent startuje w tym folderze w kontenerze, jeśli kontener go montuje (np. jako /workspace); inaczej w /workspace.
               </span>
             ))}
+          {profile?.kind === "sandbox" && (
+            <span className="text-[11px] text-lf-subtle">
+              Agent startuje w folderze sandboksu ({profile.sandbox?.workspace ?? "/home/agent/workspace"}), nie w tym folderze. Tryb rozmowy w
+              sandboksie – w kolejnym etapie.
+            </span>
+          )}
           {dirError && <span className="text-[11px] text-lf-danger">{dirError}</span>}
         </div>
       )}
@@ -206,6 +212,7 @@ export function AgentsView() {
             status={statusFor(a.id)}
             checking={state?.status === "loading"}
             inContainer={profile?.kind === "container"}
+            noChat={profile?.kind === "sandbox"}
             onLaunch={(split) =>
               openAgent(a.id, {
                 profileId: effectiveProfileId,
@@ -354,6 +361,8 @@ function AgentCard(props: {
   checking: boolean;
   /** Agents in a Docker container (installed there, not on this machine). */
   inContainer?: boolean;
+  /** No conversation mode in this profile (a sandbox, #130). */
+  noChat?: boolean;
   onLaunch: (split?: "right") => void;
   onChat: () => void;
 }) {
@@ -435,7 +444,7 @@ function AgentCard(props: {
         >
           <span className="codicon codicon-split-horizontal" aria-hidden />
         </button>
-        {acp && (
+        {acp && !props.noChat && (
           <button
             type="button"
             onClick={props.onChat}

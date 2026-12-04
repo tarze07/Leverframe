@@ -246,6 +246,7 @@ pub fn parse(out: &str, who: &str) -> Result<RemoteDirs, String> {
 fn hint(profile: &Profile) -> &'static str {
     match profile.kind {
         ProfileKind::Container => "Kontener musi działać – uruchom go w widoku „Kontenery”.",
+        ProfileKind::Sandbox => "Sandbox musi istnieć, a sbx działać – sprawdź widok „Sandboxy”.",
         _ => "Logowanie przez SSH musi działać kluczem bez hasła, a host być w known_hosts.",
     }
 }
@@ -253,7 +254,7 @@ fn hint(profile: &Profile) -> &'static str {
 fn run(profile: &Profile, script: &str) -> Result<String, String> {
     if !matches!(
         profile.kind,
-        ProfileKind::Ssh | ProfileKind::Container | ProfileKind::Wsl
+        ProfileKind::Ssh | ProfileKind::Container | ProfileKind::Wsl | ProfileKind::Sandbox
     ) {
         return Err(format!(
             "{} nie jest profilem SSH, WSL ani kontenera",

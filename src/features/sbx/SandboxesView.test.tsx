@@ -7,7 +7,11 @@ vi.mock("../../lib/tauri", () => ({ isTauri: () => true }));
 const pickFolder = vi.fn(async () => "/home/me/Inny Projekt" as string | null);
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: () => pickFolder() }));
 const openCommandInTerminal = vi.fn();
-vi.mock("../../workbench/commands", () => ({ openCommandInTerminal: (...a: unknown[]) => openCommandInTerminal(...a) }));
+const openTerminal = vi.fn<(...a: unknown[]) => string | null>(() => "t-1");
+vi.mock("../../workbench/commands", () => ({
+  openCommandInTerminal: (...a: unknown[]) => openCommandInTerminal(...a),
+  openTerminal: (...a: unknown[]) => openTerminal(...a),
+}));
 
 const ready: SbxInfo = { installed: true, version: "sbx version 0.55.0", program: "sbx", os: "linux", message: null, problem: null };
 const sandbox = (name: string, status: string, more: Partial<Sandbox> = {}): Sandbox => ({
@@ -34,6 +38,7 @@ const client = {
     return 7;
   }),
   cancel: vi.fn(async () => undefined),
+  copy: vi.fn(async () => undefined),
 };
 vi.mock("./sbxClient", async (original) => ({
   ...(await original<typeof import("./sbxClient")>()),
@@ -46,6 +51,18 @@ import { SandboxesView } from "./SandboxesView";
 import { installHint, sandboxName, statusLabel } from "./sbxClient";
 import { useSbxStore } from "../../store/sbx";
 import { useAgentsStore } from "../../store/agents";
+import { useProfilesStore } from "../../store/profiles";
+import type { Profile } from "../profiles/profilesClient";
+
+const sandboxProfile = (name: string): Profile => ({
+  id: `sandbox:${name}`,
+  name,
+  kind: "sandbox",
+  command: "sbx",
+  args: [],
+  sandbox: { name, workspace: `/home/me/${name}` },
+  source: "detected",
+});
 
 const row = (name: string) => screen.findByRole("listitem", { name: `Sandbox ${name}` });
 
@@ -69,8 +86,49 @@ describe("sbxClient helpers", () => {
 describe("SandboxesView", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    useSbxStore.setState({ info: null, sandboxes: [], status: "idle", error: null, busy: {}, jobs: [] });
+    useSbxStore.setState({ info: null, sandboxes: [], status: "idle", error: null, busy: {}, jobs: [], copy: null, notice: null });
     useAgentsStore.setState({ projectDir: "/home/me/sklep" });
+    useProfilesStore.setState({ profiles: [sandboxProfile("sklep"), sandboxProfile("api")], status: "ready" });
+  });
+
+  it("opens a terminal in a sandbox and its own agent", async () => {
+    render(<SandboxesView />);
+    const sklep = await row("sklep");
+    fireEvent.click(within(sklep).getByRole("button", { name: "Terminal w sklep" }));
+    await waitFor(() => expect(openTerminal).toHaveBeenCalledWith({ params: { profileId: "sandbox:sklep" } }));
+    fireEvent.click(within(sklep).getByRole("button", { name: "Agent w sklep" }));
+    expect(openCommandInTerminal).toHaveBeenCalledWith(
+      expect.objectContaining({ command: "sbx run --name sklep", source: "local", cwd: "/home/me/sklep", submit: true }),
+    );
+  });
+
+  it("copies files to and from a sandbox", async () => {
+    render(<SandboxesView />);
+    fireEvent.click(within(await row("api")).getByRole("button", { name: "Kopiuj pliki: api" }));
+    const form = screen.getByRole("form", { name: "Kopiuj pliki" });
+    expect(within(form).getByRole("combobox", { name: "Sandbox" })).toHaveValue("api");
+    expect(within(form).getByRole("textbox", { name: "Ścieżka w sandboksie" })).toHaveValue("/home/me/api/");
+    fireEvent.click(within(form).getByRole("button", { name: "Plik…" }));
+    await waitFor(() => expect(within(form).getByRole("textbox", { name: "Ścieżka na tym komputerze" })).toHaveValue("/home/me/Inny Projekt"));
+    fireEvent.click(within(form).getByRole("button", { name: "Kopiuj" }));
+    await waitFor(() =>
+      expect(client.copy).toHaveBeenCalledWith({ sandbox: "api", direction: "toSandbox", local: "/home/me/Inny Projekt", path: "/home/me/api/" }),
+    );
+    expect(await screen.findByText("Skopiowano /home/me/Inny Projekt → api:/home/me/api/")).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Kopiuj pliki" })).toBeNull();
+
+    // From the file tree: the file is filled in; back from the sandbox into a folder.
+    act(() => useSbxStore.getState().openCopy({ direction: "toSandbox", local: "/home/me/sklep/a.txt" }));
+    const again = await screen.findByRole("form", { name: "Kopiuj pliki" });
+    fireEvent.click(within(again).getByRole("radio", { name: "Z sandboksu" }));
+    fireEvent.change(within(again).getByRole("textbox", { name: "Ścieżka na tym komputerze" }), { target: { value: "/home/me/wyniki" } });
+    fireEvent.change(within(again).getByRole("textbox", { name: "Ścieżka w sandboksie" }), { target: { value: "relative" } });
+    expect(within(again).getByRole("button", { name: "Kopiuj" })).toBeDisabled();
+    fireEvent.change(within(again).getByRole("textbox", { name: "Ścieżka w sandboksie" }), { target: { value: "/tmp/out.log" } });
+    client.copy.mockRejectedValueOnce(new Error("sbx: no such file"));
+    fireEvent.click(within(again).getByRole("button", { name: "Kopiuj" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("no such file");
+    expect(client.copy).toHaveBeenLastCalledWith({ sandbox: "sklep", direction: "fromSandbox", local: "/home/me/wyniki", path: "/tmp/out.log" });
   });
 
   it("lists sandboxes, stops and removes them after confirming", async () => {

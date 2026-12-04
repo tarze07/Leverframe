@@ -270,6 +270,7 @@ impl Docker {
                 // The image only: the state changes after detection (the view "Kontenery" shows it).
                 description: Some(c.image.clone()),
                 ssh: None,
+                sandbox: None,
                 container: Some(ContainerTarget {
                     name: c.name,
                     auto_start: true,
