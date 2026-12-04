@@ -21,6 +21,9 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+/// Where a sandbox without a workspace keeps its files (Docker's templates).
+pub const SANDBOX_HOME: &str = "/home/agent/workspace";
+
 /// The setting with the `sbx` program (empty: `sbx` from PATH).
 pub const SBX_PATH_KEY: &str = "sbxPath";
 

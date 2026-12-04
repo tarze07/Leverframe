@@ -188,6 +188,29 @@ pub fn launch_for(
                 session_cwd: None,
             }
         }
+        ProfileKind::Sandbox => {
+            // `sbx exec -i <sandbox> sh -c …`: the agent in the sandbox, in `remote_dir` (the
+            // project folder at the same path, or the sandbox's own folder).
+            let p = profile.expect("a sandbox launch has a profile");
+            let name = p
+                .sandbox
+                .as_ref()
+                .map(|s| s.name.clone())
+                .unwrap_or_default();
+            let sbx = if p.command.is_empty() {
+                "sbx"
+            } else {
+                &p.command
+            };
+            AcpLaunch {
+                program: sbx.to_string(),
+                args: crate::sbx::exec_args(&name, false, &posix_script(command, remote_dir)),
+                raw_args: None,
+                env: vec![],
+                cwd: None,
+                session_cwd: None,
+            }
+        }
         // On Windows, local agents (npm `.cmd` shims included) are started through cmd.exe,
         // which passes the pipes straight to the agent; PowerShell would re-encode them.
         _ if windows => AcpLaunch {
@@ -403,5 +426,32 @@ mod tests {
         // No project folder in the container: the profile's directory.
         let l = launch_for(Some(&p), &cmd(&["x"]), None, None, false);
         assert_eq!(l.args[3], "/srv");
+    }
+
+    #[test]
+    fn sandboxes_run_the_agent_with_sbx_exec() {
+        let mut p = profile(ProfileKind::Sandbox, "/opt/sbx", &[]);
+        p.sandbox = Some(crate::profiles::SandboxTarget {
+            name: "sklep".into(),
+            workspace: Some("/home/me/sklep".into()),
+            agent: Some("claude".into()),
+        });
+        let l = launch_for(
+            Some(&p),
+            &cmd(&["claude-agent-acp"]),
+            Some(Path::new("/home/me/sklep")),
+            Some("/home/me/sklep/api"),
+            false,
+        );
+        assert_eq!(l.program, "/opt/sbx");
+        assert_eq!(&l.args[..5], ["exec", "-i", "sklep", "sh", "-c"]);
+        assert!(l.args[5].contains("cd -- '/home/me/sklep/api' ||"));
+        assert!(l.args[5].ends_with("exec 'claude-agent-acp'\n"));
+        assert!(l.env.is_empty(), "the sandbox keeps its own environment");
+        assert_eq!(l.cwd, None);
+        assert_eq!(l.session_cwd, None, "reported by the script");
+        p.command = String::new();
+        let l = launch_for(Some(&p), &cmd(&["x"]), None, Some("/w"), false);
+        assert_eq!(l.program, "sbx");
     }
 }

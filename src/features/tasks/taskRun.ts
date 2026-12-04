@@ -50,7 +50,9 @@ export interface TaskLocation {
 /**
  * The task file for an agent of a profile (#107, #108): on this machine (and WSL) the file itself;
  * in a container the mounted file when the container sees it, else a copy; on an SSH host a copy
- * in the server's folder of the profile (`~` by default).
+ * in the server's folder of the profile (`~` by default); in a Docker Sandbox (#132) the file
+ * itself when it is in the sandbox's workspace (mounted at the same path), else a copy in the
+ * sandbox's home folder – never in the project folder.
  */
 export async function locateTask(task: Task, profileId: string | null, kind: ProfileKind | undefined, cwd: string | null): Promise<TaskLocation> {
   const windows = isWindows();
@@ -65,6 +67,14 @@ export async function locateTask(task: Task, profileId: string | null, kind: Pro
     if (mounted) return { path: mounted, shown: relativeTo(mounted, prepared?.workdir), remote: null };
     const path = await tasksClient.copyTo(task.scope, task.file, profileId, prepared?.workdir || "~");
     return { path, shown: relativeTo(path, prepared?.workdir), remote: path };
+  }
+  if (kind === "sandbox" && profileId) {
+    const workspace = useProfilesStore.getState().byId(profileId)?.sandbox?.workspace;
+    const inside = !windows && !!workspace && relativeTo(task.path, workspace) !== task.path;
+    // The agent may work in the workspace or a folder in it: the full path is right in both.
+    if (inside) return { path: task.path, shown: task.path, remote: null };
+    const path = await tasksClient.copyTo(task.scope, task.file, profileId, "~");
+    return { path, shown: path, remote: path };
   }
   if (kind === "wsl") {
     const path = wslPath(task.path);

@@ -96,6 +96,8 @@ export function RunTaskForm(props: { task: Task; onStarted: () => void; onCancel
         <p title={projectDir ?? undefined}>
           Folder: <span className="text-lf-fg">{projectDir ? folderName(projectDir) : "–"}</span>
           {profile?.kind === "container" && " (w kontenerze: jego folder projektu; bez montowania plik zadania zostanie skopiowany)"}
+          {profile?.kind === "sandbox" &&
+            " (w sandboksie: plik zadania z jego folderu projektu, spoza niego – kopia w sandboksie; rozmowa wymaga adaptera ACP w sandboksie)"}
         </p>
       ) : (
         <label>
