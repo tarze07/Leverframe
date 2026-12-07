@@ -172,7 +172,7 @@ export function validHosts(hosts: string): boolean {
   return hosts.trim() !== "" && list.every((h) => h !== "" && !h.startsWith("-") && /^[A-Za-z0-9._*:[\]-]+$/.test(h));
 }
 
-/** The `sbx port unpublish` spec of a mapping. */
+/** The spec of a mapping for `sbx port unpublish` (`sbx ports --unpublish` before 0.54.0). */
 export function portSpec(p: PortMapping): string {
   const base = p.hostPort ? `${p.hostPort}:${p.sandboxPort}` : `${p.sandboxPort}`;
   return p.protocol && p.protocol !== "tcp" ? `${base}/${p.protocol}` : base;

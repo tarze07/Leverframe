@@ -4,6 +4,9 @@ Format oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numer
 
 ## [Unreleased]
 
+### Naprawione
+- **Porty sandboksu w `sbx` starszym niż 0.54.0**: Leverframe wywoływał tylko `sbx port ls|publish|unpublish`, których starsze wersje nie mają. Teraz dobiera polecenia do wersji z `sbx version`: od 0.54.0 `sbx port …`, wcześniej `sbx ports <sandbox> --json | --publish | --unpublish`.
+
 ## [0.17.0] – 2026-12-04
 
 ### Dodane

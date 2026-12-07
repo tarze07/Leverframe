@@ -10,8 +10,9 @@ mod settings;
 
 pub use profiles::{copy_args, exec_args, profile_id, terminal_args, CopyDirection, CopySpec};
 pub use settings::{
-    parse_ports, parse_rules, parse_secrets, valid_hosts, valid_port_spec, valid_secret_name,
-    Decision, NetworkRule, NetworkRules, PortMapping, SecretEntry,
+    parse_ports, parse_rules, parse_secrets, port_args, valid_hosts, valid_port_spec,
+    valid_secret_name, version_number, Decision, NetworkRule, NetworkRules, PortAction,
+    PortMapping, PortsCli, SecretEntry,
 };
 
 use std::io::Read;

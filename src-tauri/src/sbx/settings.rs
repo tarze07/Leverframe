@@ -1,5 +1,5 @@
-//! A sandbox's network rules, published ports and secrets (#131): `sbx policy`, `sbx port` and
-//! `sbx secret`. Their JSON output is not documented and may change, so it is read leniently;
+//! A sandbox's network rules, published ports and secrets (#131): `sbx policy`, `sbx port` (or
+//! `sbx ports` before 0.54.0) and `sbx secret`. Their JSON output is not documented and may change, so it is read leniently;
 //! when no rule can be read, the plain `sbx policy ls --wide` text is shown instead. Secret values
 //! never pass through Leverframe: they are typed into `sbx secret set` in a terminal.
 
@@ -190,13 +190,66 @@ fn port(v: &Value, keys: &[&str]) -> Option<u16> {
     })
 }
 
-/// Published ports from `sbx port ls <name> --format json`.
+/// The first `MAJOR.MINOR[.PATCH]` in `sbx version`'s output (`sbx version 0.53.1 (abc)`, `v0.55.0`).
+pub fn version_number(text: &str) -> Option<(u64, u64, u64)> {
+    text.split(|c: char| !(c.is_ascii_digit() || c == '.'))
+        .find_map(|word| {
+            let mut parts = word.split('.').filter(|p| !p.is_empty());
+            let major = parts.next()?.parse().ok()?;
+            let minor = parts.next()?.parse().ok()?;
+            let patch = parts.next().and_then(|p| p.parse().ok()).unwrap_or(0);
+            Some((major, minor, patch))
+        })
+}
+
+/// Which port commands the CLI has: `sbx port ls|publish|unpublish` came with 0.54.0; older
+/// versions have only `sbx ports <name> [--publish|--unpublish SPEC]` (deprecated since).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PortsCli {
+    Port,
+    Legacy,
+}
+
+impl PortsCli {
+    /// From `sbx version`'s output; an unknown version gets the current commands.
+    pub fn for_version(version: Option<&str>) -> Self {
+        match version.and_then(version_number) {
+            Some(v) if v < (0, 54, 0) => Self::Legacy,
+            _ => Self::Port,
+        }
+    }
+}
+
+/// What is done with a sandbox's ports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PortAction<'a> {
+    List,
+    Publish(&'a str),
+    Unpublish(&'a str),
+}
+
+/// The arguments of `sbx` for a port action, in the CLI's own form.
+pub fn port_args(cli: PortsCli, sandbox: &str, action: PortAction) -> Vec<String> {
+    let args: Vec<&str> = match (cli, action) {
+        (PortsCli::Port, PortAction::List) => vec!["port", "ls", sandbox, "--format", "json"],
+        (PortsCli::Port, PortAction::Publish(spec)) => vec!["port", "publish", sandbox, spec],
+        (PortsCli::Port, PortAction::Unpublish(spec)) => vec!["port", "unpublish", sandbox, spec],
+        (PortsCli::Legacy, PortAction::List) => vec!["ports", sandbox, "--json"],
+        (PortsCli::Legacy, PortAction::Publish(spec)) => vec!["ports", sandbox, "--publish", spec],
+        (PortsCli::Legacy, PortAction::Unpublish(spec)) => {
+            vec!["ports", sandbox, "--unpublish", spec]
+        }
+    };
+    args.into_iter().map(String::from).collect()
+}
+
+/// Published ports from `sbx port ls <name> --format json` (`sbx ports <name> --json` before 0.54.0).
 pub fn parse_ports(json: &str) -> Result<Vec<PortMapping>, String> {
     let trimmed = json.trim();
     if trimmed.is_empty() || trimmed == "null" {
         return Ok(Vec::new());
     }
-    let v: Value = serde_json::from_str(trimmed).map_err(|e| format!("sbx port: {e}"))?;
+    let v: Value = serde_json::from_str(trimmed).map_err(|e| format!("sbx ports: {e}"))?;
     let mut ports = Vec::new();
     objects(&v, &mut |o, _| {
         let Some(sandbox_port) = port(
@@ -405,9 +458,26 @@ impl Sbx {
         self.ok(&args, LIST).map(drop)
     }
 
+    /// The port commands of this CLI's version (`sbx version`; the current ones when unknown).
+    fn ports_cli(&self) -> PortsCli {
+        PortsCli::for_version(self.version().ok().as_deref())
+    }
+
+    /// `sbx <port args>` for the CLI's version.
+    fn port_command(
+        &self,
+        sandbox: &str,
+        action: PortAction,
+        timeout: Duration,
+    ) -> Result<String, SbxError> {
+        let args = port_args(self.ports_cli(), sandbox, action);
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        self.ok(&args, timeout)
+    }
+
     pub fn ports(&self, sandbox: &str) -> Result<Vec<PortMapping>, SbxError> {
         check_name(sandbox)?;
-        let out = self.ok(&["port", "ls", sandbox, "--format", "json"], LIST)?;
+        let out = self.port_command(sandbox, PortAction::List, LIST)?;
         parse_ports(&out).map_err(SbxError::Other)
     }
 
@@ -418,14 +488,14 @@ impl Sbx {
             valid_port_spec(spec),
             "Port: np. 8080:3000 (ten komputer:sandbox) albo 3000",
         )?;
-        self.ok(&["port", "publish", sandbox, spec], CHANGE)
+        self.port_command(sandbox, PortAction::Publish(spec), CHANGE)
             .map(drop)
     }
 
     pub fn unpublish(&self, sandbox: &str, spec: &str) -> Result<(), SbxError> {
         check_name(sandbox)?;
         check(valid_port_spec(spec), "Nieprawidłowe przekierowanie portu")?;
-        self.ok(&["port", "unpublish", sandbox, spec], CHANGE)
+        self.port_command(sandbox, PortAction::Unpublish(spec), CHANGE)
             .map(drop)
     }
 
