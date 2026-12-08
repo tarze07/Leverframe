@@ -133,7 +133,7 @@ case "$FAKE_SBX" in
   slow) sleep 5 ;;
 esac
 case "$1" in
-  version) echo "sbx version 0.55.0 (fake)" ;;
+  version) echo "sbx version ${FAKE_SBX_VERSION:-0.55.0} (fake)" ;;
   ls) [ -f "$state" ] && cat "$state" || echo "[]" ;;
   exec) shift 2; n="$1"; shift; [ "$n" = "brak" ] && { echo "ERROR: sandbox '$n' not found" >&2; exit 1; }; "$@" ;;
   cp) echo ok ;;
@@ -142,6 +142,7 @@ case "$1" in
       *) echo ok ;;
     esac ;;
   port) [ "$2" = ls ] && cat "$(dirname "$0")/ports.json" || echo ok ;;
+  ports) case "$*" in *--publish*|*--unpublish*) echo ok ;; *) cat "$(dirname "$0")/ports.json" ;; esac ;;
   secret) cat "$(dirname "$0")/secrets.json" ;;
   stop|rm) [ "$2" = "--force" ] && n="$3" || n="$2"; [ "$n" = "brak" ] && { echo "ERROR: sandbox '$n' not found" >&2; exit 1; }; echo ok ;;
   *) echo "unknown command $1" >&2; exit 2 ;;
@@ -483,5 +484,87 @@ fn drives_policy_port_and_secret_commands() {
         assert!(calls.contains(expected), "{expected}\n{calls}");
     }
     assert!(!calls.contains("--all"));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn port_commands_follow_the_cli_version() {
+    assert_eq!(
+        version_number("sbx version 0.55.0 (fake)"),
+        Some((0, 55, 0))
+    );
+    assert_eq!(version_number("Version: v0.53.1-rc1"), Some((0, 53, 1)));
+    assert_eq!(version_number("sbx 1.2"), Some((1, 2, 0)));
+    assert_eq!(version_number("sbx (dev)"), None);
+    assert_eq!(
+        PortsCli::for_version(Some("sbx version 0.54.0")),
+        PortsCli::Port
+    );
+    assert_eq!(
+        PortsCli::for_version(Some("sbx version 1.0.0")),
+        PortsCli::Port
+    );
+    assert_eq!(
+        PortsCli::for_version(Some("sbx version 0.53.9")),
+        PortsCli::Legacy
+    );
+    assert_eq!(
+        PortsCli::for_version(Some("sbx version 0.42.0")),
+        PortsCli::Legacy
+    );
+    assert_eq!(PortsCli::for_version(Some("dev build")), PortsCli::Port);
+    assert_eq!(PortsCli::for_version(None), PortsCli::Port);
+
+    let args = |cli, action| port_args(cli, "sklep", action).join(" ");
+    assert_eq!(
+        args(PortsCli::Port, PortAction::List),
+        "port ls sklep --format json"
+    );
+    assert_eq!(
+        args(PortsCli::Port, PortAction::Publish("8080:3000")),
+        "port publish sklep 8080:3000"
+    );
+    assert_eq!(
+        args(PortsCli::Port, PortAction::Unpublish("8080:3000")),
+        "port unpublish sklep 8080:3000"
+    );
+    assert_eq!(
+        args(PortsCli::Legacy, PortAction::List),
+        "ports sklep --json"
+    );
+    assert_eq!(
+        args(PortsCli::Legacy, PortAction::Publish("8080:3000")),
+        "ports sklep --publish 8080:3000"
+    );
+    assert_eq!(
+        args(PortsCli::Legacy, PortAction::Unpublish("8080:3000")),
+        "ports sklep --unpublish 8080:3000"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn older_clis_get_sbx_ports() {
+    let dir = std::env::temp_dir().join(format!("lf-sbx-ports-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let cli = fake(&dir).with_env("FAKE_SBX_VERSION", "0.53.0");
+    std::fs::write(
+        dir.join("ports.json"),
+        r#"[{"host_port":8080,"sandbox_port":3000}]"#,
+    )
+    .unwrap();
+    assert_eq!(cli.ports("sklep").unwrap()[0].sandbox_port, 3000);
+    cli.publish("sklep", "8080:3000").unwrap();
+    cli.unpublish("sklep", "8080:3000").unwrap();
+    let calls = std::fs::read_to_string(dir.join("calls.log")).unwrap();
+    for expected in [
+        "ports sklep --json\n",
+        "ports sklep --publish 8080:3000\n",
+        "ports sklep --unpublish 8080:3000\n",
+    ] {
+        assert!(calls.contains(expected), "{expected}\n{calls}");
+    }
+    assert!(!calls.contains("port ls"), "{calls}");
     let _ = std::fs::remove_dir_all(dir);
 }

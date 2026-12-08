@@ -59,7 +59,7 @@ Sprawdź: `sbx version`.
 | Agent sandboksu | `sbx run --name <nazwa>` | agent, dla którego sandbox powstał |
 | Wykrywanie agentów, pliki zadań, „Pobierz wynik” | `sbx exec -i <nazwa> sh -c 'exec sh -s'` | skrypt przez stdin |
 | Kopiowanie plików | `sbx cp` | ścieżka w sandboksie bezwzględna |
-| Sieć, porty, sekrety | `sbx policy`, `sbx port`, `sbx secret` | wartości sekretów wpisuje się w CLI |
+| Sieć, porty, sekrety | `sbx policy`, `sbx port` (przed 0.54.0: `sbx ports`), `sbx secret` | polecenia portów według `sbx version`; wartości sekretów wpisuje się w CLI |
 | Rozmowa (ACP) | `sbx exec -i <nazwa> sh -c '… exec claude-agent-acp'` | wymaga adaptera ACP w sandboksie |
 | Zadania | jak rozmowa albo terminal | plik zadania z folderu projektu albo kopia w `~` sandboksu |
 
