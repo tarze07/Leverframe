@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { panelFocus } from "../../workbench/panelFocus";
 import type { IDockviewPanelProps } from "dockview-react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
@@ -7,7 +7,7 @@ import { isTauri } from "../../lib/tauri";
 import { useAgentsStore } from "../../store/agents";
 import { useProfilesStore } from "../../store/profiles";
 import { openAgent } from "../../workbench/commands";
-import { canContinue, type ChatState } from "./chatState";
+import { canContinue, permissionSubagent, subagentSteps, type ChatState, type TimelineItem } from "./chatState";
 import { AgentSessions } from "./AgentSessions";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { PlanView } from "./PlanView";
@@ -33,6 +33,9 @@ import {
 import type { AcpHandle } from "./acpClient";
 
 /** A tab shows one conversation of the "Rozmowy" list; closing the tab does not end it. */
+
+/** Subagents of subagents are shown this deep at most (a cycle cannot hang the panel). */
+const MAX_SUBAGENT_DEPTH = 8;
 export interface AgentChatParams {
   chatId: string;
 }
@@ -200,6 +203,75 @@ function Chat({ chat, api }: { chat: ChatEntry; api: IDockviewPanelProps<AgentCh
   const title = state.agentName ?? agent?.name ?? params.agentId;
   const usage = usageText(state.usage);
   const install = agent?.acp?.install ?? [];
+  /** The conversation's items; a subagent's own items render inside its card (#139). */
+  const renderItems = (items: TimelineItem[], depth = 0): ReactNode[] =>
+    depth > MAX_SUBAGENT_DEPTH
+      ? []
+      : items.map((item, i) => {
+          switch (item.kind) {
+            case "message":
+              if (item.role === "user")
+                return (
+                  <div key={i} className="mb-2 ml-8 whitespace-pre-wrap rounded bg-lf-hover px-2 py-1.5 font-mono text-lf-fg">
+                    {item.text}
+                  </div>
+                );
+              if (item.role === "thought")
+                return (
+                  <details key={i} className="mb-2 text-lf-subtle">
+                    <summary className="cursor-pointer select-none">Rozumowanie</summary>
+                    <div className="whitespace-pre-wrap pl-3 pt-1 italic">{item.text}</div>
+                  </details>
+                );
+              return (
+                <div key={i} className="group relative mb-2">
+                  <ChatMarkdown text={item.text} toLocal={toLocal} />
+                  <button
+                    type="button"
+                    title="Kopiuj odpowiedź"
+                    aria-label="Kopiuj odpowiedź"
+                    onClick={() => void writeText(item.text).catch(() => undefined)}
+                    className="absolute right-0 top-0 hidden rounded p-0.5 text-lf-muted hover:bg-lf-hover hover:text-lf-fg group-hover:block"
+                  >
+                    <span className="codicon codicon-copy" aria-hidden />
+                  </button>
+                </div>
+              );
+            case "tool": {
+              const tool = state.tools[item.id];
+              const awaiting = state.permissions.some((p) => p.toolCall.toolCallId === tool?.id);
+              const own = tool ? state.children[tool.id] : undefined;
+              const steps = own?.length ? subagentSteps(state, tool!.id) : [];
+              return tool ? (
+                <ToolCard
+                  key={i}
+                  tool={tool}
+                  toLocal={toLocal}
+                  awaitingPermission={awaiting}
+                  terminalKey={(id) => agentTerminalKey(chatId, id)}
+                  subagent={
+                    own?.length
+                      ? {
+                          steps: steps.length,
+                          waiting: state.permissions.some((p) => !!p.toolCall.toolCallId && steps.includes(p.toolCall.toolCallId)),
+                          body: renderItems(own, depth + 1),
+                        }
+                      : undefined
+                  }
+                />
+              ) : null;
+            }
+            case "plan":
+              return <PlanView key={i} entries={item.entries} />;
+            case "notice":
+              return (
+                <p key={i} className="mb-2 text-lf-muted">
+                  {item.text}
+                </p>
+              );
+          }
+        });
+
   return (
     <div ref={root} className="flex h-full flex-col bg-lf-editor text-xs" data-testid="agent-chat" onKeyDown={onKeyDown}>
       <header className="flex shrink-0 items-center gap-2 border-b border-lf-border px-3 py-1.5" aria-label="Sesja agenta">
@@ -250,64 +322,13 @@ function Chat({ chat, api }: { chat: ChatEntry; api: IDockviewPanelProps<AgentCh
             Napisz, co agent ma zrobić.{state.commands.length > 0 && " Wpisz „/”, aby zobaczyć komendy agenta."}
           </p>
         )}
-        {state.items.map((item, i) => {
-          switch (item.kind) {
-            case "message":
-              if (item.role === "user")
-                return (
-                  <div key={i} className="mb-2 ml-8 whitespace-pre-wrap rounded bg-lf-hover px-2 py-1.5 font-mono text-lf-fg">
-                    {item.text}
-                  </div>
-                );
-              if (item.role === "thought")
-                return (
-                  <details key={i} className="mb-2 text-lf-subtle">
-                    <summary className="cursor-pointer select-none">Rozumowanie</summary>
-                    <div className="whitespace-pre-wrap pl-3 pt-1 italic">{item.text}</div>
-                  </details>
-                );
-              return (
-                <div key={i} className="group relative mb-2">
-                  <ChatMarkdown text={item.text} toLocal={toLocal} />
-                  <button
-                    type="button"
-                    title="Kopiuj odpowiedź"
-                    aria-label="Kopiuj odpowiedź"
-                    onClick={() => void writeText(item.text).catch(() => undefined)}
-                    className="absolute right-0 top-0 hidden rounded p-0.5 text-lf-muted hover:bg-lf-hover hover:text-lf-fg group-hover:block"
-                  >
-                    <span className="codicon codicon-copy" aria-hidden />
-                  </button>
-                </div>
-              );
-            case "tool": {
-              const tool = state.tools[item.id];
-              const awaiting = state.permissions.some((p) => p.toolCall.toolCallId === tool?.id);
-              return tool ? (
-                <ToolCard
-                  key={i}
-                  tool={tool}
-                  toLocal={toLocal}
-                  awaitingPermission={awaiting}
-                  terminalKey={(id) => agentTerminalKey(chatId, id)}
-                />
-              ) : null;
-            }
-            case "plan":
-              return <PlanView key={i} entries={item.entries} />;
-            case "notice":
-              return (
-                <p key={i} className="mb-2 text-lf-muted">
-                  {item.text}
-                </p>
-              );
-          }
-        })}
+        {renderItems(state.items)}
 
         {state.permissions.map((p, i) => (
           <PermissionCard
             key={p.requestId}
             title={p.title}
+            subagent={permissionSubagent(state, p.toolCall)?.title ?? null}
             toolCall={p.toolCall}
             options={p.options}
             shortcuts={i === 0}

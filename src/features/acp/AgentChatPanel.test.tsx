@@ -56,6 +56,7 @@ const startAcp = vi.fn(async (_req: unknown, onEvent: (e: AcpEvent) => void) => 
 vi.mock("./acpClient", () => ({ startAcp: (req: unknown, onEvent: (e: AcpEvent) => void) => startAcp(req, onEvent) }));
 
 import { AgentChatPanel, type AgentChatParams } from "./AgentChatPanel";
+import { stepsLabel } from "./ToolCard";
 import { createChat, endAllChats, endChat, requestChatScroll, useChatsStore, type ChatParams } from "../../store/chats";
 
 const panelApi = { id: "chat-7", title: "Claude Code · rozmowa", setTitle: vi.fn() };
@@ -224,6 +225,61 @@ describe("AgentChatPanel", () => {
     expect(handle.replyPermission).toHaveBeenCalledWith(3, "yes");
     act(() => emit({ type: "permissionClosed", requestId: 3 }));
     expect(screen.queryByRole("group", { name: "Prośba o zgodę" })).not.toBeInTheDocument();
+  });
+
+  it("counts a subagent's steps in Polish", () => {
+    expect([0, 1, 2, 4, 5, 12, 14, 22, 25, 112].map(stepsLabel)).toEqual([
+      "0 kroków",
+      "1 krok",
+      "2 kroki",
+      "4 kroki",
+      "5 kroków",
+      "12 kroków",
+      "14 kroków",
+      "22 kroki",
+      "25 kroków",
+      "112 kroków",
+    ]);
+  });
+
+  it("groups a subagent's steps in its card, collapsed, and opens it when the subagent asks (#139)", async () => {
+    render(<AgentChatPanel {...props({ agentId: "claude" })} />);
+    await ready();
+    const of = { _meta: { claudeCode: { parentToolUseId: "task-1" } } };
+    update({ sessionUpdate: "tool_call", toolCallId: "task-1", title: "Przejrzyj api", kind: "think", status: "in_progress" });
+    update({ sessionUpdate: "tool_call", toolCallId: "s1", title: "Czytam main.rs", kind: "read", status: "completed", ...of } as SessionUpdate);
+    update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Znalazłem błąd." }, ...of } as SessionUpdate);
+    update({ sessionUpdate: "tool_call", toolCallId: "s2", title: "cargo test", kind: "execute", status: "pending", ...of } as SessionUpdate);
+    update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Główna odpowiedź" } });
+
+    const card = screen.getByRole("group", { name: "Podagent: Przejrzyj api" });
+    expect(card).toHaveTextContent("2 kroki");
+    expect(card).toHaveTextContent("w toku");
+    // Collapsed: the steps are not in the conversation.
+    expect(screen.queryByRole("group", { name: "Narzędzie: Czytam main.rs" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Znalazłem błąd.")).not.toBeInTheDocument();
+    expect(screen.getByText("Główna odpowiedź")).toBeInTheDocument();
+
+    fireEvent.click(within(card).getByRole("button", { name: "Rozwiń kroki podagenta: Przejrzyj api" }));
+    const steps = within(card).getByLabelText("Kroki podagenta: Przejrzyj api");
+    expect(within(steps).getByRole("group", { name: "Narzędzie: Czytam main.rs" })).toBeInTheDocument();
+    expect(steps).toHaveTextContent("Znalazłem błąd.");
+    fireEvent.click(within(card).getByRole("button", { name: "Zwiń kroki podagenta: Przejrzyj api" }));
+    expect(within(card).queryByLabelText("Kroki podagenta: Przejrzyj api")).not.toBeInTheDocument();
+
+    // The subagent asks: its card opens and the request names it.
+    act(() =>
+      emit({
+        type: "permission",
+        requestId: 8,
+        toolCall: { toolCallId: "s2", title: "Uruchom cargo test", ...of },
+        options: [{ optionId: "yes", name: "Zezwól raz", kind: "allow_once" }],
+      }),
+    );
+    expect(screen.getByRole("group", { name: "Prośba o zgodę" })).toHaveTextContent("Podagent: Przejrzyj api");
+    expect(within(card).getByLabelText("Kroki podagenta: Przejrzyj api")).toHaveTextContent("cargo test");
+    act(() => emit({ type: "permissionClosed", requestId: 8 }));
+    expect(within(card).queryByLabelText("Kroki podagenta: Przejrzyj api")).not.toBeInTheDocument();
   });
 
   it("shows the command and the change, takes number keys, and marks the tab while waiting", async () => {

@@ -637,6 +637,34 @@ describe("Leverframe", () => {
     await app.waitFor(`return document.querySelector('${chat} textarea').value === ''`);
   });
 
+  it("groups the steps of the agent's subagents in their cards; a subagent's request names it (#139)", async () => {
+    const chat = "[data-testid=agent-chat]";
+    const has = (text) => `return document.querySelector('${chat} [role=log]')?.textContent.includes(${JSON.stringify(text)})`;
+    const api = `${chat} [role=group][aria-label="Podagent: Przejrzyj api"]`;
+    const web = `${chat} [role=group][aria-label="Podagent: Przejrzyj web"]`;
+    await app.waitFor(`return document.querySelector('${chat} [role=status]')?.textContent === 'Gotowy'`, 20_000);
+    await app.waitFor(`const t = document.querySelector('${chat} textarea'); t.focus(); return document.activeElement === t`);
+    await app.type(`subagents${KEY.enter}`);
+
+    // The api subagent asks: the request names it, and its card is open with its steps.
+    const ask = `${chat} [role=group][aria-label="Prośba o zgodę"]`;
+    await app.waitFor(`return document.querySelector('${ask}')?.textContent.includes('Podagent: Przejrzyj api')`, 20_000);
+    await app.waitFor(`return document.querySelector('${api} [aria-label="Kroki podagenta: Przejrzyj api"]')?.textContent.includes('Podagent api: 2 błędy.')`);
+    assert.ok(await app.exec(`return !!document.querySelector('${api} [role=group][aria-label="Narzędzie: Czytam api.rs"]')`));
+    assert.match(await app.exec(`return document.querySelector('${web}').textContent`), /1 krok/);
+    // The web subagent's steps are in its card (collapsed), not in the main list.
+    assert.ok(await app.exec(`return !document.querySelector('${chat} [role=group][aria-label="Narzędzie: Szukam TODO"]')`));
+    await app.click(`${ask} button`, "Zezwól");
+
+    // The turn ends: both subagents done, the api card closes again (2 steps), the answer is in the main list.
+    await app.waitFor(has("Podagenty skończyły."), 20_000);
+    await app.waitFor(`return !document.querySelector('${api} [aria-label="Kroki podagenta: Przejrzyj api"]')`);
+    assert.match(await app.exec(`return document.querySelector('${api}').textContent`), /2 kroki.*gotowe/);
+    assert.ok(await app.exec(`return !document.querySelector('${chat} [role=log] > [role=group][aria-label="Narzędzie: cargo test"]')`));
+    await app.exec(`document.querySelector('${web} button[aria-label="Rozwiń kroki podagenta: Przejrzyj web"]').click()`);
+    await app.waitFor(`return !!document.querySelector('${web} [aria-label="Kroki podagenta: Przejrzyj web"] [role=group][aria-label="Narzędzie: Szukam TODO"]')`);
+  });
+
   it("runs the agent's command after asking: live output in the card and as a terminal, result to the agent", async () => {
     const chat = "[data-testid=agent-chat]";
     const has = (text) => `return document.querySelector('${chat} [role=log]')?.textContent.includes(${JSON.stringify(text)})`;

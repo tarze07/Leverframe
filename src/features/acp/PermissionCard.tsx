@@ -17,6 +17,8 @@ export function commandOf(rawInput: unknown): string | null {
  */
 export function PermissionCard(props: {
   title: string;
+  /** The subagent asking (its Task/Agent call's title), #139. */
+  subagent?: string | null;
   toolCall: PermissionToolCall;
   options: PermissionOption[];
   shortcuts: boolean;
@@ -31,6 +33,11 @@ export function PermissionCard(props: {
       <p className="px-2 pt-2 text-lf-fg">
         <span className="codicon codicon-shield align-middle text-lf-accent" aria-hidden /> {props.title}
       </p>
+      {props.subagent && (
+        <p className="px-2 pt-0.5 text-[11px] text-lf-muted">
+          <span className="codicon codicon-hubot align-middle" aria-hidden /> Podagent: {props.subagent}
+        </p>
+      )}
       {command && (
         <code className="mx-2 mt-1 block whitespace-pre-wrap break-all rounded bg-lf-bg px-2 py-1 font-mono text-[11px] text-lf-fg">{command}</code>
       )}

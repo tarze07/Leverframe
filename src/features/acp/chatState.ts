@@ -28,6 +28,8 @@ export interface ToolCallState {
   status: ToolStatus;
   locations: ToolLocation[];
   content: ToolContent[];
+  /** The Task/Agent call of the subagent that made this call (`_meta.claudeCode.parentToolUseId`). */
+  parent?: string | null;
 }
 
 /** The conversation in order. Tool calls and plans are referenced, so updates change them in place. */
@@ -70,6 +72,8 @@ export interface ChatState {
   title: string | null;
   items: TimelineItem[];
   tools: Record<string, ToolCallState>;
+  /** A subagent's own steps and messages (#139), by the id of the Task/Agent call that started it. */
+  children: Record<string, TimelineItem[]>;
   /** Index of this turn's plan in `items` (a plan is replaced by the agent as a whole). */
   planIndex: number | null;
   permissions: { requestId: number; title: string; toolCall: PermissionToolCall; options: PermissionOption[] }[];
@@ -99,6 +103,7 @@ export const initialChat: ChatState = {
   title: null,
   items: [],
   tools: {},
+  children: {},
   planIndex: null,
   permissions: [],
   fileApprovals: [],
@@ -148,7 +153,52 @@ function appendChunk(items: TimelineItem[], role: "user" | "agent" | "thought", 
   return [...items, { kind: "message", role, text }];
 }
 
+/**
+ * The Task/Agent call of the subagent an update comes from: Claude Code's ACP adapter stamps it as
+ * `_meta.claudeCode.parentToolUseId` on a subagent's messages and tool calls (and on its
+ * permission requests' tool calls). Other agents send nothing, and everything stays in the main list.
+ */
+export function parentToolOf(value: unknown): string | null {
+  const meta = (value as { _meta?: { claudeCode?: { parentToolUseId?: unknown } } } | null)?._meta;
+  const id = meta?.claudeCode?.parentToolUseId;
+  return typeof id === "string" && id ? id : null;
+}
+
+/** The list a subagent's (or the main agent's, `null`) items go to. */
+function listOf(state: ChatState, parent: string | null): TimelineItem[] {
+  return parent ? (state.children[parent] ?? []) : state.items;
+}
+
+function withList(state: ChatState, parent: string | null, items: TimelineItem[]): ChatState {
+  return parent ? { ...state, children: { ...state.children, [parent]: items } } : { ...state, items };
+}
+
+/**
+ * A subagent's parent call, known before its steps arrive. If the adapter sends a step before the
+ * Task/Agent call that started it (or the conversation is resumed in between), a placeholder card
+ * takes its place; the call fills it in when it comes.
+ */
+function withParent(state: ChatState, parent: string | null): ChatState {
+  if (!parent || state.tools[parent]) return state;
+  const placeholder: ToolCallState = { id: parent, title: "Podagent", kind: "think", status: "in_progress", locations: [], content: [] };
+  return { ...state, tools: { ...state.tools, [parent]: placeholder }, items: [...state.items, { kind: "tool", id: parent }] };
+}
+
+/** Puts a tool call in its list: new calls are added, a call attributed to a subagent later moves there. */
+function placeTool(state: ChatState, tool: ToolCallState, prev: ToolCallState | undefined): ChatState {
+  const parent = tool.parent ?? null;
+  const from = prev ? (prev.parent ?? null) : undefined;
+  let next: ChatState = { ...state, tools: { ...state.tools, [tool.id]: tool } };
+  if (from === parent) return next;
+  if (from !== undefined) next = withList(next, from, listOf(next, from).filter((i) => !(i.kind === "tool" && i.id === tool.id)));
+  return withList(next, parent, [...listOf(next, parent), { kind: "tool", id: tool.id }]);
+}
+
 function applyUpdate(state: ChatState, u: SessionUpdate): ChatState {
+  // A call never belongs to itself (a broken adapter would hide it).
+  const toolId = (u as { toolCallId?: unknown }).toolCallId;
+  const stamped = parentToolOf(u);
+  const parent = stamped && stamped !== toolId ? stamped : null;
   switch (u.sessionUpdate) {
     case "agent_message_chunk":
     case "agent_thought_chunk":
@@ -156,11 +206,13 @@ function applyUpdate(state: ChatState, u: SessionUpdate): ChatState {
       const text = blockText((u as { content: ContentBlock }).content);
       if (!text) return state;
       const role = u.sessionUpdate === "agent_message_chunk" ? "agent" : u.sessionUpdate === "user_message_chunk" ? "user" : "thought";
-      return { ...state, items: appendChunk(state.items, role, text) };
+      const next = withParent(state, parent);
+      return withList(next, parent, appendChunk(listOf(next, parent), role, text));
     }
     case "tool_call": {
       const t = u as Extract<SessionUpdate, { sessionUpdate: "tool_call" }>;
-      const known = !!state.tools[t.toolCallId];
+      const next = withParent(state, parent);
+      const prev = next.tools[t.toolCallId];
       const tool: ToolCallState = {
         id: t.toolCallId,
         title: t.title,
@@ -168,16 +220,14 @@ function applyUpdate(state: ChatState, u: SessionUpdate): ChatState {
         status: t.status ?? "pending",
         locations: t.locations ?? [],
         content: t.content ?? [],
+        parent: parent ?? prev?.parent ?? null,
       };
-      return {
-        ...state,
-        tools: { ...state.tools, [tool.id]: tool },
-        items: known ? state.items : [...state.items, { kind: "tool", id: tool.id }],
-      };
+      return placeTool(next, tool, prev);
     }
     case "tool_call_update": {
       const t = u as Extract<SessionUpdate, { sessionUpdate: "tool_call_update" }>;
-      const prev = state.tools[t.toolCallId];
+      const next = withParent(state, parent);
+      const prev = next.tools[t.toolCallId];
       // An update for an unknown call creates it (agents may skip the initial tool_call).
       const base: ToolCallState = prev ?? { id: t.toolCallId, title: "Narzędzie", kind: "other", status: "pending", locations: [], content: [] };
       const tool: ToolCallState = {
@@ -187,12 +237,9 @@ function applyUpdate(state: ChatState, u: SessionUpdate): ChatState {
         status: t.status ?? base.status,
         locations: t.locations ?? base.locations,
         content: t.content ?? base.content,
+        parent: parent ?? base.parent ?? null,
       };
-      return {
-        ...state,
-        tools: { ...state.tools, [tool.id]: tool },
-        items: prev ? state.items : [...state.items, { kind: "tool", id: tool.id }],
-      };
+      return placeTool(next, tool, prev);
     }
     case "plan": {
       const entries = (u as { entries: PlanEntry[] }).entries ?? [];
@@ -335,7 +382,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     case "event":
       return applyEvent(state, action.event);
     case "reset":
-      return { ...state, items: [], tools: {}, planIndex: null, title: null, usage: null };
+      return { ...state, items: [], tools: {}, children: {}, planIndex: null, title: null, usage: null };
     case "resumed":
       return {
         ...state,
@@ -368,4 +415,17 @@ export function matchingCommands(commands: AvailableCommand[], input: string): A
   if (!m) return [];
   const typed = m[1].toLowerCase();
   return commands.filter((c) => c.name.toLowerCase().startsWith(typed));
+}
+
+/** The tool calls a subagent made, its own subagents' calls included. */
+export function subagentSteps(state: Pick<ChatState, "children">, id: string, seen = new Set<string>()): string[] {
+  if (seen.has(id)) return [];
+  seen.add(id);
+  return (state.children[id] ?? []).flatMap((i) => (i.kind === "tool" ? [i.id, ...subagentSteps(state, i.id, seen)] : []));
+}
+
+/** The subagent (its Task/Agent call) a permission request comes from, if any. */
+export function permissionSubagent(state: Pick<ChatState, "tools">, toolCall: PermissionToolCall): ToolCallState | null {
+  const id = parentToolOf(toolCall) ?? (toolCall.toolCallId ? state.tools[toolCall.toolCallId]?.parent : null) ?? null;
+  return id ? (state.tools[id] ?? null) : null;
 }
