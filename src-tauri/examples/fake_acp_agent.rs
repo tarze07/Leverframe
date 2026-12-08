@@ -189,6 +189,67 @@ impl Agent {
                     "end_turn"
                 }
             }
+            "subagents" => {
+                // Claude Code's adapter: two Task calls, their steps and messages stamped with
+                // `_meta.claudeCode.parentToolUseId` (#139), interleaved; one asks for permission.
+                let of = |parent: &str| json!({ "claudeCode": { "parentToolUseId": parent } });
+                self.chunk(&session, "agent_message_chunk", "Uruchamiam podagenty.");
+                for (id, title) in [("task-api", "Przejrzyj api"), ("task-web", "Przejrzyj web")] {
+                    self.update(
+                        &session,
+                        json!({ "sessionUpdate": "tool_call", "toolCallId": id, "title": title,
+                                "kind": "think", "status": "in_progress" }),
+                    );
+                }
+                self.update(
+                    &session,
+                    json!({ "sessionUpdate": "tool_call", "toolCallId": "api-1", "title": "Czytam api.rs",
+                            "kind": "read", "status": "completed", "_meta": of("task-api") }),
+                );
+                self.update(
+                    &session,
+                    json!({ "sessionUpdate": "tool_call", "toolCallId": "web-1", "title": "Szukam TODO",
+                            "kind": "search", "status": "completed", "_meta": of("task-web") }),
+                );
+                self.update(
+                    &session,
+                    json!({ "sessionUpdate": "agent_message_chunk", "_meta": of("task-api"),
+                            "content": { "type": "text", "text": "Podagent api: 2 błędy." } }),
+                );
+                self.update(
+                    &session,
+                    json!({ "sessionUpdate": "tool_call", "toolCallId": "api-2", "title": "cargo test",
+                            "kind": "execute", "status": "pending", "_meta": of("task-api") }),
+                );
+                let answer = self.call(
+                    "session/request_permission",
+                    json!({
+                        "sessionId": session,
+                        "toolCall": { "toolCallId": "api-2", "title": "Uruchom cargo test", "kind": "execute",
+                                      "_meta": of("task-api") },
+                        "options": [
+                            { "optionId": "allow", "name": "Zezwól", "kind": "allow_once" },
+                            { "optionId": "deny", "name": "Odmów", "kind": "reject_once" }
+                        ]
+                    }),
+                );
+                let allowed = answer
+                    .map(|a| a["result"]["outcome"]["optionId"] == "allow")
+                    .unwrap_or(false);
+                self.update(
+                    &session,
+                    json!({ "sessionUpdate": "tool_call_update", "toolCallId": "api-2",
+                            "status": if allowed { "completed" } else { "failed" }, "_meta": of("task-api") }),
+                );
+                for id in ["task-api", "task-web"] {
+                    self.update(
+                        &session,
+                        json!({ "sessionUpdate": "tool_call_update", "toolCallId": id, "status": "completed" }),
+                    );
+                }
+                self.chunk(&session, "agent_message_chunk", " Podagenty skończyły.");
+                "end_turn"
+            }
             "fs" => {
                 let answer = self
                     .call(

@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { AcpEvent, SessionUpdate } from "./acpClient";
-import { blockText, chatReducer, initialChat, matchingCommands, type ChatAction, type ChatState } from "./chatState";
+import {
+  blockText,
+  chatReducer,
+  initialChat,
+  matchingCommands,
+  parentToolOf,
+  permissionSubagent,
+  subagentSteps,
+  type ChatAction,
+  type ChatState,
+} from "./chatState";
+import { replayTranscript } from "./transcript";
 
 const ev = (event: AcpEvent): ChatAction => ({ type: "event", event });
 const up = (update: SessionUpdate): ChatAction => ev({ type: "update", update });
@@ -63,6 +74,7 @@ describe("chat state", () => {
       status: "failed",
       locations: [{ path: "/a/b.ts", line: 3 }],
       content: [{ type: "content", content: { type: "text", text: "1 failed" } }],
+      parent: null,
     });
     expect(s.tools.t2).toMatchObject({ title: "Szukam", kind: "other", status: "completed" });
   });
@@ -155,5 +167,106 @@ describe("chat state", () => {
     expect(blockText({ type: "resource_link", uri: "file:///a.ts", name: "a.ts" })).toBe("[a.ts]");
     expect(blockText({ type: "image", mimeType: "image/png" })).toBe("[obraz]");
     expect(blockText(undefined)).toBe("");
+  });
+});
+
+describe("subagents (#139)", () => {
+  const of = (parent: string) => ({ _meta: { claudeCode: { parentToolUseId: parent } } });
+  const sub = (parent: string, update: SessionUpdate) => up({ ...update, ...of(parent) } as SessionUpdate);
+  const task = (id: string, title: string) => up({ sessionUpdate: "tool_call", toolCallId: id, title, kind: "think", status: "in_progress" });
+  const twoAgents = [
+    ready,
+    { type: "sent", text: "Przejrzyj api i web" } as ChatAction,
+    chunk("agent_message_chunk", "Uruchamiam dwa podagenty."),
+    task("task-a", "Przejrzyj api"),
+    task("task-b", "Przejrzyj web"),
+    sub("task-a", { sessionUpdate: "tool_call", toolCallId: "a1", title: "Czytam api/main.rs", kind: "read", status: "in_progress" }),
+    sub("task-b", { sessionUpdate: "tool_call", toolCallId: "b1", title: "Szukam TODO", kind: "search", status: "in_progress" }),
+    sub("task-a", { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "W api " } }),
+    sub("task-b", { sessionUpdate: "tool_call_update", toolCallId: "b1", status: "completed" }),
+    sub("task-a", { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "są 2 błędy." } }),
+    sub("task-a", { sessionUpdate: "tool_call", toolCallId: "a2", title: "cargo test", kind: "execute", status: "pending" }),
+    up({ sessionUpdate: "tool_call_update", toolCallId: "task-b", status: "completed" }),
+    chunk("agent_message_chunk", "Podsumowanie."),
+  ];
+
+  it("reads the subagent of an update", () => {
+    expect(parentToolOf(of("t1"))).toBe("t1");
+    expect(parentToolOf({ _meta: { claudeCode: { parentToolUseId: 3 } } })).toBeNull();
+    expect(parentToolOf({ _meta: null })).toBeNull();
+    expect(parentToolOf(null)).toBeNull();
+  });
+
+  it("keeps each subagent's steps and messages with its call, not in the main list", () => {
+    const s = run(twoAgents);
+    expect(s.items).toEqual([
+      { kind: "message", role: "user", text: "Przejrzyj api i web" },
+      { kind: "message", role: "agent", text: "Uruchamiam dwa podagenty." },
+      { kind: "tool", id: "task-a" },
+      { kind: "tool", id: "task-b" },
+      { kind: "message", role: "agent", text: "Podsumowanie." },
+    ]);
+    expect(s.children["task-a"]).toEqual([
+      { kind: "tool", id: "a1" },
+      { kind: "message", role: "agent", text: "W api są 2 błędy." },
+      { kind: "tool", id: "a2" },
+    ]);
+    expect(s.children["task-b"]).toEqual([{ kind: "tool", id: "b1" }]);
+    expect(s.tools.a2).toMatchObject({ parent: "task-a", status: "pending" });
+    expect(s.tools.b1).toMatchObject({ parent: "task-b", status: "completed" });
+    expect(s.tools["task-b"]).toMatchObject({ parent: null, status: "completed" });
+    expect(subagentSteps(s, "task-a")).toEqual(["a1", "a2"]);
+  });
+
+  it("names the subagent asking for permission", () => {
+    const s = run([
+      ...twoAgents,
+      ev({ type: "permission", requestId: 1, toolCall: { toolCallId: "a2", title: "cargo test", ...of("task-a") }, options: [] }),
+      // Without the meta, the call's known parent.
+      ev({ type: "permission", requestId: 2, toolCall: { toolCallId: "b1", title: "Szukam TODO" }, options: [] }),
+      ev({ type: "permission", requestId: 3, toolCall: { toolCallId: "x", title: "Główny agent" }, options: [] }),
+    ]);
+    expect(s.permissions.map((p) => permissionSubagent(s, p.toolCall)?.title ?? null)).toEqual(["Przejrzyj api", "Przejrzyj web", null]);
+  });
+
+  it("holds a place for steps that come before their subagent's call, and nests subagents", () => {
+    const s = run([
+      ready,
+      sub("task-x", { sessionUpdate: "tool_call", toolCallId: "x1", title: "Czytam", kind: "read", status: "completed" }),
+      up({ sessionUpdate: "tool_call", toolCallId: "task-x", title: "Zbadaj moduł", kind: "think", status: "in_progress" }),
+      sub("x1", { sessionUpdate: "tool_call", toolCallId: "x1a", title: "Głębiej", kind: "read", status: "completed" }),
+      // A call is never its own subagent.
+      sub("y", { sessionUpdate: "tool_call", toolCallId: "y", title: "Pętla", kind: "other", status: "completed" }),
+    ]);
+    expect(s.items).toEqual([
+      { kind: "tool", id: "task-x" },
+      { kind: "tool", id: "y" },
+    ]);
+    expect(s.tools["task-x"]).toMatchObject({ title: "Zbadaj moduł", status: "in_progress" });
+    expect(s.children["task-x"]).toEqual([{ kind: "tool", id: "x1" }]);
+    expect(subagentSteps(s, "task-x")).toEqual(["x1", "x1a"]);
+  });
+
+  it("moves a call to its subagent when a later update names it", () => {
+    const s = run([
+      ready,
+      task("task-a", "Przejrzyj api"),
+      up({ sessionUpdate: "tool_call", toolCallId: "p1", title: "Zapis pliku", kind: "edit", status: "pending" }),
+      sub("task-a", { sessionUpdate: "tool_call_update", toolCallId: "p1", status: "in_progress" }),
+    ]);
+    expect(s.items).toEqual([{ kind: "tool", id: "task-a" }]);
+    expect(s.children["task-a"]).toEqual([{ kind: "tool", id: "p1" }]);
+  });
+
+  it("keeps the groups in a saved conversation, and starts over on reset", () => {
+    const lines = twoAgents
+      .map((a) => (a.type === "event" ? { t: 1, event: a.event } : a.type === "sent" ? { t: 1, sent: a.text } : null))
+      .filter(Boolean)
+      .map((l) => JSON.stringify(l))
+      .join("\n");
+    const replayed = replayTranscript(lines);
+    expect(replayed.children["task-a"]).toHaveLength(3);
+    expect(replayed.tools.a2.status).toBe("failed");
+    expect(chatReducer(replayed, { type: "reset" }).children).toEqual({});
   });
 });

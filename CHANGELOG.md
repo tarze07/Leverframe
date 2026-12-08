@@ -4,6 +4,9 @@ Format oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numer
 
 ## [Unreleased]
 
+### Dodane
+- **Podagenci w trybie rozmowy** ([#139](https://github.com/tarze07/Leverframe/issues/139)): gdy agent Claude uruchamia podagentów (Task/Agent), każdy ma kartę z opisem zadania, stanem i licznikiem kroków; jego kroki i wiadomości są w karcie (domyślnie zwiniętej), nie na liście rozmowy. Prośba o zgodę od podagenta podaje jego nazwę, a karta otwiera się do czasu decyzji. Grupowanie zostaje w historii i po wznowieniu; działa z adapterem oznaczającym kroki (`_meta.claudeCode.parentToolUseId`), u innych agentów lista jest płaska jak dotąd.
+
 ### Naprawione
 - **Porty sandboksu w `sbx` starszym niż 0.54.0**: Leverframe wywoływał tylko `sbx port ls|publish|unpublish`, których starsze wersje nie mają. Teraz dobiera polecenia do wersji z `sbx version`: od 0.54.0 `sbx port …`, wcześniej `sbx ports <sandbox> --json | --publish | --unpublish`.
 

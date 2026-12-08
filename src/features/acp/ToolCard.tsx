@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { ToolContent, ToolKind, ToolStatus } from "./acpClient";
 import { blockText, type ToolCallState } from "./chatState";
 import { openAgentTerminal, openFile } from "../../workbench/commands";
@@ -29,12 +29,32 @@ const STATUS: Record<ToolStatus, { label: string; icon: string; className: strin
 
 const MAX_OUTPUT = 4000;
 
+/** A Task/Agent call that ran a subagent (#139): its own steps, shown in the card. */
+export interface SubagentSteps {
+  /** Tool calls the subagent made (its subagents' included). */
+  steps: number;
+  /** A step waits for the user: the card opens by itself. */
+  waiting: boolean;
+  /** The subagent's messages and steps. */
+  body: ReactNode;
+}
+
+/** „1 krok”, „3 kroki”, „5 kroków”. */
+export function stepsLabel(n: number): string {
+  const tens = n % 100;
+  const ones = n % 10;
+  if (n === 1) return "1 krok";
+  if (ones >= 2 && ones <= 4 && (tens < 12 || tens > 14)) return `${n} kroki`;
+  return `${n} kroków`;
+}
+
 /** One tool call of the agent: what, where (files and lines), status and its output. */
 export function ToolCard({
   tool,
   toLocal,
   awaitingPermission = false,
   terminalKey,
+  subagent,
 }: {
   tool: ToolCallState;
   toLocal: (path: string) => string | null;
@@ -42,8 +62,12 @@ export function ToolCard({
   awaitingPermission?: boolean;
   /** Key of an agent command's output in the shared terminal store. */
   terminalKey?: (terminalId: string) => string;
+  /** The call ran a subagent: its steps go inside, collapsed. */
+  subagent?: SubagentSteps;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [open, setOpen] = useState(false);
+  const showSteps = !!subagent && (open || subagent.waiting);
   const status = STATUS[tool.status] ?? STATUS.pending;
   const output = tool.content
     .map((c) => (c.type === "content" ? blockText(c.content) : ""))
@@ -54,17 +78,42 @@ export function ToolCard({
   const terminals = tool.content.filter((c): c is Extract<ToolContent, { type: "terminal" }> => c.type === "terminal");
 
   return (
-    <div role="group" aria-label={`Narzędzie: ${tool.title}`} className="mb-2 rounded border border-lf-border bg-lf-sidebar">
+    <div
+      role="group"
+      aria-label={subagent ? `Podagent: ${tool.title}` : `Narzędzie: ${tool.title}`}
+      className={`mb-2 rounded border bg-lf-sidebar ${subagent ? "border-lf-accent/40" : "border-lf-border"}`}
+    >
       <div className="flex items-center gap-2 px-2 py-1">
-        <span className={`codicon codicon-${KIND_ICONS[tool.kind] ?? "tools"} text-lf-muted`} aria-hidden />
+        {subagent ? (
+          <button
+            type="button"
+            aria-expanded={showSteps}
+            aria-label={`${showSteps ? "Zwiń" : "Rozwiń"} kroki podagenta: ${tool.title}`}
+            title={subagent.waiting ? "Podagent czeka na Twoją decyzję" : undefined}
+            disabled={subagent.waiting}
+            onClick={() => setOpen((v) => !v)}
+            className="flex shrink-0 items-center gap-1 rounded text-lf-muted hover:text-lf-fg disabled:cursor-default"
+          >
+            <span className={`codicon codicon-chevron-${showSteps ? "down" : "right"}`} aria-hidden />
+            <span className="codicon codicon-hubot text-lf-accent" aria-hidden />
+          </button>
+        ) : (
+          <span className={`codicon codicon-${KIND_ICONS[tool.kind] ?? "tools"} text-lf-muted`} aria-hidden />
+        )}
         <span className="min-w-0 flex-1 truncate text-lf-fg" title={tool.title}>
           {tool.title}
         </span>
+        {subagent && <span className="shrink-0 text-[11px] text-lf-subtle">{stepsLabel(subagent.steps)}</span>}
         <span className={`flex shrink-0 items-center gap-1 ${status.className}`}>
           <span className={`codicon codicon-${status.icon}`} aria-hidden />
           {status.label}
         </span>
       </div>
+      {showSteps && (
+        <div aria-label={`Kroki podagenta: ${tool.title}`} className="border-t border-lf-border px-2 pt-2">
+          {subagent?.body}
+        </div>
+      )}
       {tool.locations.length > 0 && (
         <div className="flex flex-wrap gap-1 px-2 pb-1">
           {tool.locations.map((l, i) => {

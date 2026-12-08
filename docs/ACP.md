@@ -43,6 +43,13 @@ tekst, **diff** (`path`, `oldText`, `newText`) albo **terminal**. Zgoda ma opcje
 `reject_once`, `reject_always`. Tura kończy się powodem: `end_turn`, `max_tokens`, `max_turn_requests`,
 `refusal`, `cancelled`.
 
+**Podagenci (#139).** Adapter Claude (`claude-agent-acp`) przekazuje klientowi bez możliwości `subagents` kroki,
+wiadomości i prośby o zgodę podagentów zwykłym `session/update` / `session/request_permission`, z polem
+`_meta.claudeCode.parentToolUseId` = `toolCallId` wywołania Task/Agent, które uruchomiło podagenta. Leverframe
+odkłada je do listy tej karty (`ChatState.children`), także zagnieżdżonych podagentów; krok przed swoim
+wywołaniem Task dostaje kartę zastępczą „Podagent”, którą wywołanie potem uzupełnia. Podagentów jako osobnych
+sesji (szkic RFD `subagents`) Leverframe nie deklaruje.
+
 Klient deklaruje w `initialize`, co udostępnia (`fs.readTextFile`, `fs.writeTextFile`, `terminal`); agent – co
 obsługuje (`loadSession`, obrazy/kontekst w promptach, MCP, metody logowania).
 
