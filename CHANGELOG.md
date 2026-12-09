@@ -4,6 +4,8 @@ Format oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numer
 
 ## [Unreleased]
 
+## [0.18.0] – 2026-12-08
+
 ### Dodane
 - **Podagenci w trybie rozmowy** ([#139](https://github.com/tarze07/Leverframe/issues/139)): gdy agent Claude uruchamia podagentów (Task/Agent), każdy ma kartę z opisem zadania, stanem i licznikiem kroków; jego kroki i wiadomości są w karcie (domyślnie zwiniętej), nie na liście rozmowy. Prośba o zgodę od podagenta podaje jego nazwę, a karta otwiera się do czasu decyzji. Grupowanie zostaje w historii i po wznowieniu; działa z adapterem oznaczającym kroki (`_meta.claudeCode.parentToolUseId`), u innych agentów lista jest płaska jak dotąd.
 
@@ -273,6 +275,7 @@ Pierwsza wersja testowa (alfa). Obejmuje etapy 0–2 [planu projektu](https://gi
 - Panele „Agenci”, „Sesje” i „Pliki” są jeszcze puste (etapy 3–6).
 - Brak automatycznych aktualizacji.
 
+[0.18.0]: https://github.com/tarze07/Leverframe/releases/tag/v0.18.0
 [0.17.0]: https://github.com/tarze07/Leverframe/releases/tag/v0.17.0
 [0.16.0]: https://github.com/tarze07/Leverframe/releases/tag/v0.16.0
 [0.15.0]: https://github.com/tarze07/Leverframe/releases/tag/v0.15.0
