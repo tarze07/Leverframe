@@ -4,6 +4,8 @@ Format oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numer
 
 ## [Unreleased]
 
+## [0.20.0] – 2026-12-10
+
 ### Dodane
 - **Sesja podagenta w osobnej karcie** ([#145](https://github.com/tarze07/Leverframe/issues/145)): kliknięcie podagenta w widoku „Rozmowy” (albo *Otwórz osobno* na jego karcie w rozmowie) otwiera kartę „Podagent: …” z klikalną ścieżką (rozmowa › podagent › zagnieżdżony), stanem i liczbą kroków, zadaniem od agenta głównego, krokami i wiadomościami na pełnej szerokości, prośbami o zgodę tego podagenta (z klawiszami 1–9) i jego wynikiem. Karta aktualizuje się na żywo, a po zakończeniu rozmowy zostaje do odczytu. Dotychczasowe przejście do karty w rozmowie jest pod przyciskiem *Pokaż w rozmowie*.
 
@@ -283,6 +285,7 @@ Pierwsza wersja testowa (alfa). Obejmuje etapy 0–2 [planu projektu](https://gi
 - Panele „Agenci”, „Sesje” i „Pliki” są jeszcze puste (etapy 3–6).
 - Brak automatycznych aktualizacji.
 
+[0.20.0]: https://github.com/tarze07/Leverframe/releases/tag/v0.20.0
 [0.19.0]: https://github.com/tarze07/Leverframe/releases/tag/v0.19.0
 [0.18.0]: https://github.com/tarze07/Leverframe/releases/tag/v0.18.0
 [0.17.0]: https://github.com/tarze07/Leverframe/releases/tag/v0.17.0
