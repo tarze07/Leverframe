@@ -15,10 +15,12 @@ vi.mock("./acpClient", () => ({
 }));
 const openChatPanel = vi.fn();
 const openSubagent = vi.fn();
+const openSubagentTab = vi.fn();
 vi.mock("../../workbench/commands", async (original) => ({
   ...(await original<typeof import("../../workbench/commands")>()),
   openChatPanel: (...a: unknown[]) => openChatPanel(...a),
   openSubagent: (...a: unknown[]) => openSubagent(...a),
+  openSubagentTab: (...a: unknown[]) => openSubagentTab(...a),
 }));
 
 import { ChatsView } from "./ChatsView";
@@ -122,7 +124,11 @@ describe("ChatsView", () => {
       "Przejrzyj webgotowe · 1 krok",
       "Stary podagentbłąd · 1 krok",
     ]);
-    fireEvent.click(within(items[1]).getByRole("button"));
+    // A click opens its session in a tab (#145); the button next to it shows it in the conversation.
+    fireEvent.click(within(items[1]).getByTitle("Otwórz sesję podagenta: Przejrzyj web"));
+    expect(openSubagentTab).toHaveBeenCalledWith(id, "task-web");
+    expect(openSubagent).not.toHaveBeenCalled();
+    fireEvent.click(within(items[1]).getByLabelText("Pokaż w rozmowie: Przejrzyj web"));
     expect(openSubagent).toHaveBeenCalledWith(id, "task-web");
 
     // A subagent asking for a decision is named and shown at once.

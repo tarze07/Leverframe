@@ -8,6 +8,7 @@ import { EditorTab } from "../features/editor/EditorTab";
 import { ChatTab } from "../features/acp/ChatTab";
 import { ContainerLogsPanel } from "../features/docker/ContainerLogsPanel";
 import { AgentChatPanel } from "../features/acp/AgentChatPanel";
+import { SubagentPanel } from "../features/acp/SubagentPanel";
 import { DiffPanel } from "../features/editor/DiffPanel";
 import { DockArea } from "../workbench/DockArea";
 import { useUiStore } from "../store/ui";
@@ -20,6 +21,7 @@ const components = {
   agentLog: AgentLogPanel,
   editor: EditorPanel,
   agentChat: AgentChatPanel,
+  subagent: SubagentPanel,
   containerLogs: ContainerLogsPanel,
   diff: DiffPanel,
 };

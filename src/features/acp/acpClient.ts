@@ -122,8 +122,8 @@ export type ConfigOption = { id: string; name: string; description?: string | nu
 /** A `session/update` (ACP v1). Variants the UI reads are typed; unknown ones are ignored. */
 export type SessionUpdate =
   | { sessionUpdate: "agent_message_chunk" | "agent_thought_chunk" | "user_message_chunk"; content: ContentBlock }
-  | ({ sessionUpdate: "tool_call"; toolCallId: string; title: string; kind?: ToolKind; status?: ToolStatus; content?: ToolContent[]; locations?: ToolLocation[] })
-  | ({ sessionUpdate: "tool_call_update"; toolCallId: string; title?: string | null; kind?: ToolKind | null; status?: ToolStatus | null; content?: ToolContent[] | null; locations?: ToolLocation[] | null })
+  | ({ sessionUpdate: "tool_call"; toolCallId: string; title: string; kind?: ToolKind; status?: ToolStatus; content?: ToolContent[]; locations?: ToolLocation[]; rawInput?: unknown })
+  | ({ sessionUpdate: "tool_call_update"; toolCallId: string; title?: string | null; kind?: ToolKind | null; status?: ToolStatus | null; content?: ToolContent[] | null; locations?: ToolLocation[] | null; rawInput?: unknown })
   | { sessionUpdate: "plan"; entries: PlanEntry[] }
   | { sessionUpdate: "available_commands_update"; availableCommands: AvailableCommand[] }
   | { sessionUpdate: "current_mode_update"; currentModeId: string }

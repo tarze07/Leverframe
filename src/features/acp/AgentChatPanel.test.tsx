@@ -14,7 +14,9 @@ vi.mock("../../workbench/commands", async (original) => ({
   openAgent: (...a: unknown[]) => openAgent(...a),
   openFile: (...a: unknown[]) => openFile(...a),
   openAgentTerminal: (...a: unknown[]) => openAgentTerminal(...a),
+  openSubagentTab: (...a: unknown[]) => openSubagentTab(...a),
 }));
+const openSubagentTab = vi.fn();
 const openAgentTerminal = vi.fn();
 // xterm does not run in jsdom: the live view is replaced by its key.
 vi.mock("./AgentTerminalView", () => ({
@@ -254,6 +256,9 @@ describe("AgentChatPanel", () => {
 
     const card = screen.getByRole("group", { name: "Podagent: Przejrzyj api" });
     expect(card).toHaveTextContent("2 kroki");
+    // Its session in a tab of its own (#145).
+    fireEvent.click(within(card).getByLabelText("Otwórz podagenta osobno: Przejrzyj api"));
+    expect(openSubagentTab).toHaveBeenCalledWith(expect.any(String), "task-1");
     expect(card).toHaveTextContent("w toku");
     // Collapsed: the steps are not in the conversation.
     expect(screen.queryByRole("group", { name: "Narzędzie: Czytam main.rs" })).not.toBeInTheDocument();

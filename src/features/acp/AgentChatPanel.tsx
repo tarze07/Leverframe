@@ -1,28 +1,17 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { panelFocus } from "../../workbench/panelFocus";
 import type { IDockviewPanelProps } from "dockview-react";
-import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { Placeholder } from "../../components/Placeholder";
 import { isTauri } from "../../lib/tauri";
 import { useAgentsStore } from "../../store/agents";
 import { useProfilesStore } from "../../store/profiles";
-import { openAgent } from "../../workbench/commands";
-import {
-  canContinue,
-  MAX_SUBAGENT_DEPTH,
-  permissionSubagent,
-  subagentSteps,
-  type ChatState,
-  type TimelineItem,
-} from "./chatState";
+import { openAgent, openSubagentTab } from "../../workbench/commands";
+import { canContinue, permissionSubagent, type ChatState, type TimelineItem } from "./chatState";
+import { renderTimeline } from "./ChatTimeline";
 import { AgentSessions } from "./AgentSessions";
-import { ChatMarkdown } from "./ChatMarkdown";
-import { PlanView } from "./PlanView";
 import { PromptBox } from "./PromptBox";
 import { SessionControls } from "./SessionControls";
-import { ToolCard } from "./ToolCard";
 import { PermissionCard } from "./PermissionCard";
-import { agentTerminalKey } from "../../store/agentTerminals";
 import {
   allowCommandAlways,
   chatHandle,
@@ -33,7 +22,6 @@ import {
   openAgentSessionInChat,
   resumeChat,
   runChat,
-  setSubagentOpen,
   subagentFocused,
   sendChat,
   useChatsStore,
@@ -233,75 +221,8 @@ function Chat({ chat, api }: { chat: ChatEntry; api: IDockviewPanelProps<AgentCh
   const usage = usageText(state.usage);
   const install = agent?.acp?.install ?? [];
   /** The conversation's items; a subagent's own items render inside its card (#139). */
-  const renderItems = (items: TimelineItem[], depth = 0): ReactNode[] =>
-    depth > MAX_SUBAGENT_DEPTH
-      ? []
-      : items.map((item, i) => {
-          switch (item.kind) {
-            case "message":
-              if (item.role === "user")
-                return (
-                  <div key={i} className="mb-2 ml-8 whitespace-pre-wrap rounded bg-lf-hover px-2 py-1.5 font-mono text-lf-fg">
-                    {item.text}
-                  </div>
-                );
-              if (item.role === "thought")
-                return (
-                  <details key={i} className="mb-2 text-lf-subtle">
-                    <summary className="cursor-pointer select-none">Rozumowanie</summary>
-                    <div className="whitespace-pre-wrap pl-3 pt-1 italic">{item.text}</div>
-                  </details>
-                );
-              return (
-                <div key={i} className="group relative mb-2">
-                  <ChatMarkdown text={item.text} toLocal={toLocal} />
-                  <button
-                    type="button"
-                    title="Kopiuj odpowiedź"
-                    aria-label="Kopiuj odpowiedź"
-                    onClick={() => void writeText(item.text).catch(() => undefined)}
-                    className="absolute right-0 top-0 hidden rounded p-0.5 text-lf-muted hover:bg-lf-hover hover:text-lf-fg group-hover:block"
-                  >
-                    <span className="codicon codicon-copy" aria-hidden />
-                  </button>
-                </div>
-              );
-            case "tool": {
-              const tool = state.tools[item.id];
-              const awaiting = state.permissions.some((p) => p.toolCall.toolCallId === tool?.id);
-              const own = tool ? state.children[tool.id] : undefined;
-              const steps = own?.length ? subagentSteps(state, tool!.id) : [];
-              return tool ? (
-                <ToolCard
-                  key={i}
-                  tool={tool}
-                  toLocal={toLocal}
-                  awaitingPermission={awaiting}
-                  terminalKey={(id) => agentTerminalKey(chatId, id)}
-                  subagent={
-                    own?.length
-                      ? {
-                          steps: steps.length,
-                          waiting: state.permissions.some((p) => !!p.toolCall.toolCallId && steps.includes(p.toolCall.toolCallId)),
-                          body: renderItems(own, depth + 1),
-                          open: !!chat.expanded?.[tool!.id],
-                          onToggle: (open) => setSubagentOpen(chatId, tool!.id, open),
-                        }
-                      : undefined
-                  }
-                />
-              ) : null;
-            }
-            case "plan":
-              return <PlanView key={i} entries={item.entries} />;
-            case "notice":
-              return (
-                <p key={i} className="mb-2 text-lf-muted">
-                  {item.text}
-                </p>
-              );
-          }
-        });
+  const renderItems = (items: TimelineItem[]) =>
+    renderTimeline({ chat, items, toLocal, openSubagent: (toolId) => openSubagentTab(chatId, toolId) });
 
   return (
     <div ref={root} className="flex h-full flex-col bg-lf-editor text-xs" data-testid="agent-chat" onKeyDown={onKeyDown}>

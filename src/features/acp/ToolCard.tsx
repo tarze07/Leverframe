@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { ToolContent, ToolKind, ToolStatus } from "./acpClient";
-import { blockText, type ToolCallState } from "./chatState";
+import { toolOutput, type ToolCallState } from "./chatState";
 import { openAgentTerminal, openFile } from "../../workbench/commands";
 import { useAgentTerminalsStore } from "../../store/agentTerminals";
 import { AgentTerminalView } from "./AgentTerminalView";
@@ -40,6 +40,8 @@ export interface SubagentSteps {
   /** The card is open (kept with the conversation, so the „Rozmowy” view can open it, #142). */
   open: boolean;
   onToggle: (open: boolean) => void;
+  /** Shows the subagent's session in its own tab (#145). */
+  onOpen?: () => void;
 }
 
 /** „1 krok”, „3 kroki”, „5 kroków”. */
@@ -71,10 +73,7 @@ export function ToolCard({
   const [expanded, setExpanded] = useState(false);
   const showSteps = !!subagent && (subagent.open || subagent.waiting);
   const status = STATUS[tool.status] ?? STATUS.pending;
-  const output = tool.content
-    .map((c) => (c.type === "content" ? blockText(c.content) : ""))
-    .filter(Boolean)
-    .join("\n");
+  const output = toolOutput(tool);
   const long = output.length > MAX_OUTPUT;
   const changes = tool.content.filter((c): c is Extract<ToolContent, { type: "diff" }> => c.type === "diff");
   const terminals = tool.content.filter((c): c is Extract<ToolContent, { type: "terminal" }> => c.type === "terminal");
@@ -107,6 +106,17 @@ export function ToolCard({
           {tool.title}
         </span>
         {subagent && <span className="shrink-0 text-[11px] text-lf-subtle">{stepsLabel(subagent.steps)}</span>}
+        {subagent?.onOpen && (
+          <button
+            type="button"
+            title="Otwórz sesję podagenta w osobnej karcie"
+            aria-label={`Otwórz podagenta osobno: ${tool.title}`}
+            onClick={subagent.onOpen}
+            className="shrink-0 rounded p-0.5 text-lf-muted hover:bg-lf-hover hover:text-lf-fg"
+          >
+            <span className="codicon codicon-link-external" aria-hidden />
+          </button>
+        )}
         <span className={`flex shrink-0 items-center gap-1 ${status.className}`}>
           <span className={`codicon codicon-${status.icon}`} aria-hidden />
           {status.label}

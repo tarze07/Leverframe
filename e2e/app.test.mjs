@@ -637,7 +637,7 @@ describe("Leverframe", () => {
     await app.waitFor(`return document.querySelector('${chat} textarea').value === ''`);
   });
 
-  it("groups the steps of the agent's subagents in their cards; a subagent's request names it (#139)", async () => {
+  it("groups the steps of the agent's subagents in their cards, lists them and opens their sessions (#139, #142, #145)", async () => {
     const chat = "[data-testid=agent-chat]";
     const has = (text) => `return document.querySelector('${chat} [role=log]')?.textContent.includes(${JSON.stringify(text)})`;
     const api = `${chat} [role=group][aria-label="Podagent: Przejrzyj api"]`;
@@ -661,19 +661,39 @@ describe("Leverframe", () => {
     await app.waitFor(`return ${row}?.textContent.includes('czeka na decyzję – podagent: Przejrzyj api')`);
     assert.match(await app.exec(`return ${row}.textContent`), /Podagenci: 2 w toku/);
     assert.match(await app.exec(`return ${row}.querySelector('li[aria-label="Podagent Przejrzyj api"]').textContent`), /czeka na decyzję · 2 kroki/);
-    await app.click(`${ask} button`, "Zezwól");
+
+    // A click on the subagent opens its session in a tab of its own: instructions, steps, its request (#145).
+    const panel = "[data-testid=subagent-panel]";
+    await app.exec(`${row}.querySelector('li[aria-label="Podagent Przejrzyj api"] button[title^="Otwórz sesję podagenta"]').click()`);
+    await app.waitFor(`return document.querySelector('${panel} [aria-label="Zadanie podagenta"]')?.textContent.includes('Zadanie podagenta: Przejrzyj api.')`);
+    assert.match(await app.exec(`return document.querySelector('${panel} nav[aria-label="Ścieżka podagenta"]').textContent`), /rozmowa.*Przejrzyj api/);
+    const log = `${panel} [role=log][aria-label="Przebieg podagenta"]`;
+    assert.ok(await app.exec(`return !!document.querySelector('${log} [role=group][aria-label="Narzędzie: Czytam api.rs"]')`));
+    assert.match(await app.exec(`return document.querySelector('${log}').textContent`), /Podagent api: 2 błędy\./);
+    assert.ok(await app.exec(`return !document.querySelector('${log}').textContent.includes('Szukam TODO')`), "only this subagent's steps");
+    // The decision is taken in the subagent's tab; its answer closes it.
+    await app.click(`${panel} [role=group][aria-label="Prośba o zgodę"] button`, "Zezwól");
+    await app.waitFor(`return document.querySelector('${panel} [aria-label="Wynik podagenta"]')?.textContent.includes('Wynik api: 2 błędy.')`, 20_000);
+    assert.equal(await app.exec(`return document.querySelector('${panel} [role=status]').textContent`), "gotowe");
+    assert.ok(await app.exec(`return !document.querySelector('${panel} [role=group][aria-label="Prośba o zgodę"]')`));
+    // Back to the conversation from the list.
+    await app.exec(`${row}.querySelector('button').click()`);
+    await app.waitFor(`return !!document.querySelector('${chat} textarea')`);
 
     // The turn ends: both subagents done, the api card closes again (2 steps), the answer is in the main list.
     await app.waitFor(has("Podagenty skończyły."), 20_000);
     await app.waitFor(`return !document.querySelector('${api} [aria-label="Kroki podagenta: Przejrzyj api"]')`);
     assert.match(await app.exec(`return document.querySelector('${api}').textContent`), /2 kroki.*gotowe/);
     assert.ok(await app.exec(`return !document.querySelector('${chat} [role=log] > [role=group][aria-label="Narzędzie: cargo test"]')`));
-    // A click on a subagent in the list shows its card, open, in the conversation (#142).
+    // „Pokaż w rozmowie” next to a subagent in the list shows its card, open, in the conversation (#142).
     await app.waitFor(`return ${row}?.textContent.includes('Podagenci: 2 gotowe')`);
     await app.exec(`${row}.querySelector('button[aria-label^="Pokaż podagentów"]').click()`);
-    await app.waitFor(`return !!${row}.querySelector('li[aria-label="Podagent Przejrzyj web"] button')`);
-    await app.exec(`${row}.querySelector('li[aria-label="Podagent Przejrzyj web"] button').click()`);
+    await app.waitFor(`return !!${row}.querySelector('button[aria-label="Pokaż w rozmowie: Przejrzyj web"]')`);
+    await app.exec(`${row}.querySelector('button[aria-label="Pokaż w rozmowie: Przejrzyj web"]').click()`);
     await app.waitFor(`return !!document.querySelector('${web} [aria-label="Kroki podagenta: Przejrzyj web"] [role=group][aria-label="Narzędzie: Szukam TODO"]')`);
+    // The subagent's tab is closed again (the conversation stays).
+    await app.exec(`[...document.querySelectorAll('.dv-tab')].find(t => t.textContent.includes('Podagent: Przejrzyj api')).querySelector('.dv-default-tab-action').click()`);
+    await app.waitFor(`return !document.querySelector('${panel}')`);
     await showView("Rozmowy"); // hides the side bar again; the next tests show it themselves
   });
 

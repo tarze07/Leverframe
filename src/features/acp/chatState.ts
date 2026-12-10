@@ -30,6 +30,22 @@ export interface ToolCallState {
   content: ToolContent[];
   /** The Task/Agent call of the subagent that made this call (`_meta.claudeCode.parentToolUseId`). */
   parent?: string | null;
+  /** What the agent asked a subagent to do: `rawInput.prompt` of its Task/Agent call (#145). */
+  task?: string | null;
+}
+
+/** The instructions in a Task/Agent call's input (`{ description, prompt, subagent_type }`). */
+export function taskOf(rawInput: unknown): string | null {
+  const prompt = (rawInput as { prompt?: unknown } | null)?.prompt;
+  return typeof prompt === "string" && prompt.trim() ? prompt : null;
+}
+
+/** The text a call returned (for a subagent: its answer to the agent). */
+export function toolOutput(tool: Pick<ToolCallState, "content">): string {
+  return tool.content
+    .map((c) => (c.type === "content" ? blockText(c.content) : ""))
+    .filter(Boolean)
+    .join("\n");
 }
 
 /** The conversation in order. Tool calls and plans are referenced, so updates change them in place. */
@@ -221,6 +237,7 @@ function applyUpdate(state: ChatState, u: SessionUpdate): ChatState {
         locations: t.locations ?? [],
         content: t.content ?? [],
         parent: parent ?? prev?.parent ?? null,
+        task: taskOf(t.rawInput) ?? prev?.task ?? null,
       };
       return placeTool(next, tool, prev);
     }
@@ -238,6 +255,7 @@ function applyUpdate(state: ChatState, u: SessionUpdate): ChatState {
         locations: t.locations ?? base.locations,
         content: t.content ?? base.content,
         parent: parent ?? base.parent ?? null,
+        task: taskOf(t.rawInput) ?? base.task ?? null,
       };
       return placeTool(next, tool, prev);
     }
@@ -489,4 +507,10 @@ export function subagentPath(state: Pick<ChatState, "tools">, id: string): strin
     path.unshift(at);
   }
   return path;
+}
+
+/** The request comes from the subagent or one of the subagents it runs (#145). */
+export function permissionInSubagent(state: Pick<ChatState, "tools">, toolCall: PermissionToolCall, subagentId: string): boolean {
+  const from = permissionSubagent(state, toolCall);
+  return !!from && subagentPath(state, from.id).includes(subagentId);
 }

@@ -5,7 +5,7 @@ import { useAgentsStore } from "../../store/agents";
 import { useProfilesStore } from "../../store/profiles";
 import { isWaiting, useChatsStore, type ChatEntry } from "../../store/chats";
 import { useUiStore } from "../../store/ui";
-import { chatTitle, endAgentChat, openChatPanel, openSubagent } from "../../workbench/commands";
+import { chatTitle, endAgentChat, openChatPanel, openSubagent, openSubagentTab } from "../../workbench/commands";
 import { folderName } from "../agents/agentsClient";
 import { CHAT_STATUS } from "./AgentChatPanel";
 import { permissionSubagent, subagentCounts, subagentTree, type SubagentNode } from "./chatState";
@@ -166,16 +166,19 @@ function ChatRow({ id }: { id: string }) {
   );
 }
 
-/** A conversation's subagents (#142): a click shows the subagent's card in the conversation. */
+/**
+ * A conversation's subagents (#142): a click opens the subagent's session in its own tab (#145);
+ * the button next to it shows its card in the conversation.
+ */
 function SubagentList({ chatId, nodes, label, depth }: { chatId: string; nodes: SubagentNode[]; label: string; depth: number }) {
   return (
     <ul aria-label={label} className="flex flex-col pb-1" style={{ paddingLeft: `${16 + depth * 12}px` }}>
       {nodes.map((n) => (
-        <li key={n.id} aria-label={`Podagent ${n.title}`}>
+        <li key={n.id} aria-label={`Podagent ${n.title}`} className="group/sub relative">
           <button
             type="button"
-            onClick={() => openSubagent(chatId, n.id)}
-            title={`Pokaż podagenta w rozmowie: ${n.title}`}
+            onClick={() => openSubagentTab(chatId, n.id)}
+            title={`Otwórz sesję podagenta: ${n.title}`}
             className={`flex w-full items-center gap-1.5 rounded px-1 py-0.5 text-left text-[12px] hover:bg-lf-elevated ${n.waiting ? "text-lf-accent" : "text-lf-fg/90"}`}
           >
             <span
@@ -194,6 +197,16 @@ function SubagentList({ chatId, nodes, label, depth }: { chatId: string; nodes: 
             <span className={`shrink-0 text-[11px] ${n.waiting ? "font-semibold" : "text-lf-subtle"}`}>
               {n.waiting ? "czeka na decyzję" : SUBAGENT_STATUS[n.status]} · {stepsLabel(n.steps)}
             </span>
+            <span className="w-5 shrink-0" aria-hidden />
+          </button>
+          <button
+            type="button"
+            onClick={() => openSubagent(chatId, n.id)}
+            title="Pokaż w rozmowie"
+            aria-label={`Pokaż w rozmowie: ${n.title}`}
+            className="absolute right-0 top-0 rounded px-1 py-0.5 text-lf-muted opacity-0 hover:text-lf-fg focus:opacity-100 group-hover/sub:opacity-100"
+          >
+            <span className="codicon codicon-comment-discussion" aria-hidden />
           </button>
           {n.children.length > 0 && <SubagentList chatId={chatId} nodes={n.children} label={`Podagenci: ${n.title}`} depth={1} />}
         </li>
