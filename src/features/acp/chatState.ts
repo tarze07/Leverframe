@@ -429,3 +429,64 @@ export function permissionSubagent(state: Pick<ChatState, "tools">, toolCall: Pe
   const id = parentToolOf(toolCall) ?? (toolCall.toolCallId ? state.tools[toolCall.toolCallId]?.parent : null) ?? null;
   return id ? (state.tools[id] ?? null) : null;
 }
+
+/** Subagents of subagents are shown this deep at most (a cycle cannot hang the UI). */
+export const MAX_SUBAGENT_DEPTH = 8;
+
+/** A subagent of a conversation (#142): its Task/Agent call, how far it got and its own subagents. */
+export interface SubagentNode {
+  id: string;
+  title: string;
+  status: ToolStatus;
+  /** Tool calls it made (its subagents' included). */
+  steps: number;
+  /** It (or one of its subagents) waits for the user's permission. */
+  waiting: boolean;
+  children: SubagentNode[];
+}
+
+/** The subagents of a conversation, as a tree in the order they started. */
+export function subagentTree(state: Pick<ChatState, "items" | "tools" | "children" | "permissions">): SubagentNode[] {
+  const asked = state.permissions.flatMap((p) => [p.toolCall.toolCallId, parentToolOf(p.toolCall)]).filter((id): id is string => !!id);
+  const collect = (items: TimelineItem[], depth: number): SubagentNode[] =>
+    depth > MAX_SUBAGENT_DEPTH
+      ? []
+      : items.flatMap((item) => {
+          const own = item.kind === "tool" ? state.children[item.id] : undefined;
+          const tool = item.kind === "tool" ? state.tools[item.id] : undefined;
+          if (!tool || !own?.length) return [];
+          const steps = subagentSteps(state, tool.id);
+          const mine = new Set([tool.id, ...steps]);
+          return [
+            {
+              id: tool.id,
+              title: tool.title,
+              status: tool.status,
+              steps: steps.length,
+              waiting: asked.some((id) => mine.has(id)),
+              children: collect(own, depth + 1),
+            },
+          ];
+        });
+  return collect(state.items, 0);
+}
+
+/** How many subagents run, are done and failed (all levels). */
+export function subagentCounts(nodes: SubagentNode[]): { running: number; done: number; failed: number } {
+  const all = (list: SubagentNode[]): SubagentNode[] => list.flatMap((n) => [n, ...all(n.children)]);
+  const flat = all(nodes);
+  return {
+    running: flat.filter((n) => n.status === "pending" || n.status === "in_progress").length,
+    done: flat.filter((n) => n.status === "completed").length,
+    failed: flat.filter((n) => n.status === "failed").length,
+  };
+}
+
+/** The subagent and the subagents it runs in, outermost first (to open their cards). */
+export function subagentPath(state: Pick<ChatState, "tools">, id: string): string[] {
+  const path: string[] = [];
+  for (let at: string | null | undefined = id; at && !path.includes(at) && path.length <= MAX_SUBAGENT_DEPTH; at = state.tools[at]?.parent) {
+    path.unshift(at);
+  }
+  return path;
+}

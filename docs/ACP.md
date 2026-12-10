@@ -50,6 +50,13 @@ odkłada je do listy tej karty (`ChatState.children`), także zagnieżdżonych p
 wywołaniem Task dostaje kartę zastępczą „Podagent”, którą wywołanie potem uzupełnia. Podagentów jako osobnych
 sesji (szkic RFD `subagents`) Leverframe nie deklaruje.
 
+**Podagenci w widoku „Rozmowy” (#142).** `subagentTree` buduje z `ChatState` drzewo podagentów (wywołania z
+własną listą w `children`) ze stanem, liczbą kroków i flagą „czeka na decyzję” (prośba o zgodę dotyczy
+podagenta albo jego kroku); `subagentCounts` liczy je na wszystkich poziomach. Stan otwarcia kart podagentów
+jest w sklepie rozmów (`ChatEntry.expanded`), więc kliknięcie podagenta na liście (`openSubagent`) otwiera kartę
+rozmowy, rozwija kartę podagenta i karty, w których działa (`subagentPath`), i przewija do niej
+(`ChatEntry.focusTool`); dopóki użytkownik nie przewinie na koniec, nowe zdarzenia nie przewijają rozmowy.
+
 Klient deklaruje w `initialize`, co udostępnia (`fs.readTextFile`, `fs.writeTextFile`, `terminal`); agent – co
 obsługuje (`loadSession`, obrazy/kontekst w promptach, MCP, metody logowania).
 

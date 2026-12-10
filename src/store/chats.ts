@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { startAcp, type AcpEvent, type AcpHandle, type AcpStartRequest, type PromptResource } from "../features/acp/acpClient";
-import { chatReducer, initialChat, type ChatAction, type ChatState } from "../features/acp/chatState";
+import { chatReducer, initialChat, subagentPath, type ChatAction, type ChatState } from "../features/acp/chatState";
 import { transcriptActions, transcriptTerminalEvents } from "../features/acp/transcript";
 import { serveFsRequest, type FsRequest } from "../features/acp/agentFiles";
 import { AgentEdits } from "../features/acp/agentEdits";
@@ -44,6 +44,10 @@ export interface ChatEntry {
   createdAt: number;
   /** Grows when the conversation should be shown from its end (tab clicked, switched to). */
   scrollSeq: number;
+  /** Subagent cards the user opened (#142), by their Task/Agent call. */
+  expanded?: Record<string, boolean>;
+  /** A subagent to show: its card is scrolled into view once (`seq` tells requests apart). */
+  focusTool?: { id: string; seq: number } | null;
 }
 
 interface ChatsStore {
@@ -87,6 +91,27 @@ const patch = (id: string, change: (e: ChatEntry) => Partial<ChatEntry>) =>
 
 export function dispatchChat(id: string, action: ChatAction) {
   patch(id, (e) => ({ state: chatReducer(e.state, action) }));
+}
+
+/** Opens or closes a subagent's card in the conversation. */
+export function setSubagentOpen(id: string, toolId: string, open: boolean) {
+  patch(id, (e) => ({ expanded: { ...e.expanded, [toolId]: open } }));
+}
+
+/**
+ * Shows a subagent in its conversation (#142): its card and the cards of the subagents it runs
+ * in are opened, and the tab scrolls to it (the tab itself is opened by the caller).
+ */
+export function focusSubagent(id: string, toolId: string) {
+  patch(id, (e) => ({
+    expanded: { ...e.expanded, ...Object.fromEntries(subagentPath(e.state, toolId).map((t) => [t, true])) },
+    focusTool: { id: toolId, seq: (e.focusTool?.seq ?? 0) + 1 },
+  }));
+}
+
+/** The tab scrolled to the subagent: the request is done (a tab opened later shows the end). */
+export function subagentFocused(id: string, seq: number) {
+  patch(id, (e) => (e.focusTool?.seq === seq ? { focusTool: null } : {}));
 }
 
 /** Shows the end of the conversation in its tab. */

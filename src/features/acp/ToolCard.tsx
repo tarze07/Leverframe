@@ -37,6 +37,9 @@ export interface SubagentSteps {
   waiting: boolean;
   /** The subagent's messages and steps. */
   body: ReactNode;
+  /** The card is open (kept with the conversation, so the „Rozmowy” view can open it, #142). */
+  open: boolean;
+  onToggle: (open: boolean) => void;
 }
 
 /** „1 krok”, „3 kroki”, „5 kroków”. */
@@ -66,8 +69,7 @@ export function ToolCard({
   subagent?: SubagentSteps;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const [open, setOpen] = useState(false);
-  const showSteps = !!subagent && (open || subagent.waiting);
+  const showSteps = !!subagent && (subagent.open || subagent.waiting);
   const status = STATUS[tool.status] ?? STATUS.pending;
   const output = tool.content
     .map((c) => (c.type === "content" ? blockText(c.content) : ""))
@@ -81,6 +83,7 @@ export function ToolCard({
     <div
       role="group"
       aria-label={subagent ? `Podagent: ${tool.title}` : `Narzędzie: ${tool.title}`}
+      data-tool-id={tool.id}
       className={`mb-2 rounded border bg-lf-sidebar ${subagent ? "border-lf-accent/40" : "border-lf-border"}`}
     >
       <div className="flex items-center gap-2 px-2 py-1">
@@ -91,7 +94,7 @@ export function ToolCard({
             aria-label={`${showSteps ? "Zwiń" : "Rozwiń"} kroki podagenta: ${tool.title}`}
             title={subagent.waiting ? "Podagent czeka na Twoją decyzję" : undefined}
             disabled={subagent.waiting}
-            onClick={() => setOpen((v) => !v)}
+            onClick={() => subagent.onToggle(!subagent.open)}
             className="flex shrink-0 items-center gap-1 rounded text-lf-muted hover:text-lf-fg disabled:cursor-default"
           >
             <span className={`codicon codicon-chevron-${showSteps ? "down" : "right"}`} aria-hidden />

@@ -7,7 +7,14 @@ import { isTauri } from "../../lib/tauri";
 import { useAgentsStore } from "../../store/agents";
 import { useProfilesStore } from "../../store/profiles";
 import { openAgent } from "../../workbench/commands";
-import { canContinue, permissionSubagent, subagentSteps, type ChatState, type TimelineItem } from "./chatState";
+import {
+  canContinue,
+  MAX_SUBAGENT_DEPTH,
+  permissionSubagent,
+  subagentSteps,
+  type ChatState,
+  type TimelineItem,
+} from "./chatState";
 import { AgentSessions } from "./AgentSessions";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { PlanView } from "./PlanView";
@@ -26,6 +33,8 @@ import {
   openAgentSessionInChat,
   resumeChat,
   runChat,
+  setSubagentOpen,
+  subagentFocused,
   sendChat,
   useChatsStore,
   type ChatEntry,
@@ -33,9 +42,6 @@ import {
 import type { AcpHandle } from "./acpClient";
 
 /** A tab shows one conversation of the "Rozmowy" list; closing the tab does not end it. */
-
-/** Subagents of subagents are shown this deep at most (a cycle cannot hang the panel). */
-const MAX_SUBAGENT_DEPTH = 8;
 export interface AgentChatParams {
   chatId: string;
 }
@@ -107,8 +113,12 @@ function Chat({ chat, api }: { chat: ChatEntry; api: IDockviewPanelProps<AgentCh
     openAgentSessionInChat(chatId, id);
   };
 
+  // A subagent shown from the „Rozmowy” view (#142): its card stays in view (the conversation does
+  // not jump to its end on new updates) until the user scrolls to the end or the tab is clicked.
+  const focusTarget = useRef<string | null>(null);
+  const hold = useRef(false);
   useEffect(() => {
-    bottom.current?.scrollIntoView?.({ block: "end" });
+    if (!hold.current) bottom.current?.scrollIntoView?.({ block: "end" });
   }, [state.items, state.tools, state.permissions, state.fileApprovals, state.commandApprovals]);
 
   // A click on the tab, a switch from the "Rozmowy" view or the tab becoming active: show the end.
@@ -126,8 +136,14 @@ function Chat({ chat, api }: { chat: ChatEntry; api: IDockviewPanelProps<AgentCh
       // The user scrolled up meanwhile: leave it there. (A tab growing taller also lowers
       // scrollTop, but then the view is still at the end.)
       const fromEnd = el.scrollHeight - el.scrollTop - el.clientHeight;
-      if (placed >= 0 && el.scrollTop < placed - 4 && fromEnd > 4) return;
-      el.scrollTop = el.scrollHeight;
+      const card = focusTarget.current ? el.querySelector<HTMLElement>(`[data-tool-id="${focusTarget.current.replace(/["\\]/g, "\\$&")}"]`) : null;
+      if (card) {
+        if (placed >= 0 && Math.abs(el.scrollTop - placed) > 4) return;
+        el.scrollTop = card.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 8;
+      } else {
+        if (placed >= 0 && el.scrollTop < placed - 4 && fromEnd > 4) return;
+        el.scrollTop = el.scrollHeight;
+      }
       placed = el.scrollTop;
       stable = el.clientHeight > 0 && el.scrollHeight === last ? stable + 1 : 0;
       last = el.scrollHeight;
@@ -137,8 +153,21 @@ function Chat({ chat, api }: { chat: ChatEntry; api: IDockviewPanelProps<AgentCh
   }, []);
   useEffect(() => () => cancelAnimationFrame(scrollFrame.current), []);
   useEffect(() => {
-    if (chat.scrollSeq > 0) scrollToEnd();
+    if (chat.scrollSeq <= 0) return;
+    focusTarget.current = null;
+    hold.current = false;
+    scrollToEnd();
   }, [chat.scrollSeq, scrollToEnd]);
+  // After the effect above: opening a tab to show a subagent asks for both.
+  const focusSeq = chat.focusTool?.seq ?? 0;
+  const focusId = chat.focusTool?.id ?? null;
+  useEffect(() => {
+    if (!focusId) return;
+    focusTarget.current = focusId;
+    hold.current = true;
+    scrollToEnd();
+    subagentFocused(chatId, focusSeq);
+  }, [chatId, focusId, focusSeq, scrollToEnd]);
   // The keyboard goes to the decision the agent waits for, else to the message box (#125).
   const root = useRef<HTMLDivElement>(null);
   const focusChat = useCallback(() => {
@@ -255,6 +284,8 @@ function Chat({ chat, api }: { chat: ChatEntry; api: IDockviewPanelProps<AgentCh
                           steps: steps.length,
                           waiting: state.permissions.some((p) => !!p.toolCall.toolCallId && steps.includes(p.toolCall.toolCallId)),
                           body: renderItems(own, depth + 1),
+                          open: !!chat.expanded?.[tool!.id],
+                          onToggle: (open) => setSubagentOpen(chatId, tool!.id, open),
                         }
                       : undefined
                   }
@@ -311,7 +342,20 @@ function Chat({ chat, api }: { chat: ChatEntry; api: IDockviewPanelProps<AgentCh
         />
       )}
 
-      <div ref={log} className="min-h-0 flex-1 overflow-auto px-3 py-2" aria-label="Rozmowa" role="log">
+      <div
+        ref={log}
+        className="min-h-0 flex-1 overflow-auto px-3 py-2"
+        aria-label="Rozmowa"
+        role="log"
+        onScroll={(e) => {
+          // Back at the end: new updates follow again.
+          const el = e.currentTarget;
+          if (hold.current && el.scrollHeight - el.scrollTop - el.clientHeight < 4) {
+            hold.current = false;
+            focusTarget.current = null;
+          }
+        }}
+      >
         {historyError && (
           <p role="alert" className="mb-2 rounded border border-lf-danger/50 p-2 text-lf-danger">
             Nie udało się wczytać rozmowy: {historyError}

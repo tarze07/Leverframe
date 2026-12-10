@@ -654,6 +654,13 @@ describe("Leverframe", () => {
     assert.match(await app.exec(`return document.querySelector('${web}').textContent`), /1 krok/);
     // The web subagent's steps are in its card (collapsed), not in the main list.
     assert.ok(await app.exec(`return !document.querySelector('${chat} [role=group][aria-label="Narzędzie: Szukam TODO"]')`));
+
+    // The conversations list counts the subagents and names the one asking, shown at once (#142).
+    await showView("Rozmowy");
+    const row = `[...document.querySelectorAll('ul[aria-label="Otwarte rozmowy"] > li')].find(li => li.textContent.includes('Podagenci'))`;
+    await app.waitFor(`return ${row}?.textContent.includes('czeka na decyzję – podagent: Przejrzyj api')`);
+    assert.match(await app.exec(`return ${row}.textContent`), /Podagenci: 2 w toku/);
+    assert.match(await app.exec(`return ${row}.querySelector('li[aria-label="Podagent Przejrzyj api"]').textContent`), /czeka na decyzję · 2 kroki/);
     await app.click(`${ask} button`, "Zezwól");
 
     // The turn ends: both subagents done, the api card closes again (2 steps), the answer is in the main list.
@@ -661,8 +668,13 @@ describe("Leverframe", () => {
     await app.waitFor(`return !document.querySelector('${api} [aria-label="Kroki podagenta: Przejrzyj api"]')`);
     assert.match(await app.exec(`return document.querySelector('${api}').textContent`), /2 kroki.*gotowe/);
     assert.ok(await app.exec(`return !document.querySelector('${chat} [role=log] > [role=group][aria-label="Narzędzie: cargo test"]')`));
-    await app.exec(`document.querySelector('${web} button[aria-label="Rozwiń kroki podagenta: Przejrzyj web"]').click()`);
+    // A click on a subagent in the list shows its card, open, in the conversation (#142).
+    await app.waitFor(`return ${row}?.textContent.includes('Podagenci: 2 gotowe')`);
+    await app.exec(`${row}.querySelector('button[aria-label^="Pokaż podagentów"]').click()`);
+    await app.waitFor(`return !!${row}.querySelector('li[aria-label="Podagent Przejrzyj web"] button')`);
+    await app.exec(`${row}.querySelector('li[aria-label="Podagent Przejrzyj web"] button').click()`);
     await app.waitFor(`return !!document.querySelector('${web} [aria-label="Kroki podagenta: Przejrzyj web"] [role=group][aria-label="Narzędzie: Szukam TODO"]')`);
+    await showView("Rozmowy"); // hides the side bar again; the next tests show it themselves
   });
 
   it("runs the agent's command after asking: live output in the card and as a terminal, result to the agent", async () => {

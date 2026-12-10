@@ -7,7 +7,10 @@ import {
   matchingCommands,
   parentToolOf,
   permissionSubagent,
+  subagentCounts,
+  subagentPath,
   subagentSteps,
+  subagentTree,
   type ChatAction,
   type ChatState,
 } from "./chatState";
@@ -256,6 +259,26 @@ describe("subagents (#139)", () => {
     ]);
     expect(s.items).toEqual([{ kind: "tool", id: "task-a" }]);
     expect(s.children["task-a"]).toEqual([{ kind: "tool", id: "p1" }]);
+  });
+
+  it("lists the subagents as a tree with their state, steps and a waiting decision (#142)", () => {
+    const s = run([
+      ...twoAgents,
+      sub("task-a", { sessionUpdate: "tool_call", toolCallId: "task-c", title: "Zbadaj testy", kind: "think", status: "failed" }),
+      sub("task-c", { sessionUpdate: "tool_call", toolCallId: "c1", title: "Czytam testy", kind: "read", status: "completed" }),
+      ev({ type: "permission", requestId: 1, toolCall: { toolCallId: "a2", title: "cargo test", ...of("task-a") }, options: [] }),
+    ]);
+    const tree = subagentTree(s);
+    expect(tree.map((n) => [n.id, n.title, n.status, n.steps, n.waiting])).toEqual([
+      ["task-a", "Przejrzyj api", "in_progress", 4, true],
+      ["task-b", "Przejrzyj web", "completed", 1, false],
+    ]);
+    expect(tree[0].children.map((n) => [n.id, n.status, n.waiting])).toEqual([["task-c", "failed", false]]);
+    expect(subagentCounts(tree)).toEqual({ running: 1, done: 1, failed: 1 });
+    expect(subagentPath(s, "task-c")).toEqual(["task-a", "task-c"]);
+    expect(subagentPath(s, "task-b")).toEqual(["task-b"]);
+    // Plain tool calls are no subagents.
+    expect(subagentTree(run([ready, task("t", "Czytam")]))).toEqual([]);
   });
 
   it("keeps the groups in a saved conversation, and starts over on reset", () => {
