@@ -57,6 +57,14 @@ jest w sklepie rozmów (`ChatEntry.expanded`), więc kliknięcie podagenta na li
 rozmowy, rozwija kartę podagenta i karty, w których działa (`subagentPath`), i przewija do niej
 (`ChatEntry.focusTool`); dopóki użytkownik nie przewinie na koniec, nowe zdarzenia nie przewijają rozmowy.
 
+**Sesja podagenta w osobnej karcie (#145).** `openSubagentTab` otwiera panel `subagent` (id
+`<chatId>:podagent:<toolCallId>`, jeden na podagenta) z `SubagentPanel`, który czyta ten sam stan rozmowy ze
+sklepu, więc działa na żywo bez nowego połączenia. Zadanie podagenta to `rawInput.prompt` wywołania Task/Agent
+(`ToolCallState.task`, `taskOf`), wynik – tekst treści tego wywołania (`toolOutput`). Prośby o zgodę pokazuje te,
+które pochodzą od podagenta albo jego zagnieżdżonych podagentów (`permissionInSubagent`). Przebieg rysuje
+wspólne `renderTimeline` (`ChatTimeline.tsx`), to samo co karta rozmowy. Po zakończeniu rozmowy panel pokazuje
+ostatni stan tylko do odczytu; po ponownym uruchomieniu aplikacji – informację, że rozmowa się skończyła.
+
 Klient deklaruje w `initialize`, co udostępnia (`fs.readTextFile`, `fs.writeTextFile`, `terminal`); agent – co
 obsługuje (`loadSession`, obrazy/kontekst w promptach, MCP, metody logowania).
 

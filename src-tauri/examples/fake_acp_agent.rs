@@ -194,11 +194,14 @@ impl Agent {
                 // `_meta.claudeCode.parentToolUseId` (#139), interleaved; one asks for permission.
                 let of = |parent: &str| json!({ "claudeCode": { "parentToolUseId": parent } });
                 self.chunk(&session, "agent_message_chunk", "Uruchamiam podagenty.");
+                // The Task call's input carries the subagent's instructions (#145).
                 for (id, title) in [("task-api", "Przejrzyj api"), ("task-web", "Przejrzyj web")] {
                     self.update(
                         &session,
                         json!({ "sessionUpdate": "tool_call", "toolCallId": id, "title": title,
-                                "kind": "think", "status": "in_progress" }),
+                                "kind": "think", "status": "in_progress",
+                                "rawInput": { "description": title, "subagent_type": "general-purpose",
+                                              "prompt": format!("Zadanie podagenta: {title}.") } }),
                     );
                 }
                 self.update(
@@ -241,10 +244,15 @@ impl Agent {
                     json!({ "sessionUpdate": "tool_call_update", "toolCallId": "api-2",
                             "status": if allowed { "completed" } else { "failed" }, "_meta": of("task-api") }),
                 );
-                for id in ["task-api", "task-web"] {
+                // A finished Task call returns the subagent's answer to the agent.
+                for (id, answer) in [
+                    ("task-api", "Wynik api: 2 błędy."),
+                    ("task-web", "Wynik web: brak TODO."),
+                ] {
                     self.update(
                         &session,
-                        json!({ "sessionUpdate": "tool_call_update", "toolCallId": id, "status": "completed" }),
+                        json!({ "sessionUpdate": "tool_call_update", "toolCallId": id, "status": "completed",
+                                "content": [{ "type": "content", "content": { "type": "text", "text": answer } }] }),
                     );
                 }
                 self.chunk(&session, "agent_message_chunk", " Podagenty skończyły.");

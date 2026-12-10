@@ -2,6 +2,7 @@ import { useUiStore, isSidePosition, turnedPosition } from "../store/ui";
 import { isTauri } from "../lib/tauri";
 import { TerminalPanel } from "../features/terminal/TerminalPanel";
 import { AgentChatPanel } from "../features/acp/AgentChatPanel";
+import { SubagentPanel } from "../features/acp/SubagentPanel";
 import { AgentTerminalPanel } from "../features/acp/AgentTerminalPanel";
 import { DockArea } from "../workbench/DockArea";
 import { addTerminalPanel, closeActiveTerminal, openTerminal } from "../workbench/commands";
@@ -13,7 +14,7 @@ import { ChatTab } from "../features/acp/ChatTab";
 const tabComponents = { chat: ChatTab };
 
 // Conversations with agents can sit next to the terminals too.
-const components = { terminal: TerminalPanel, agentChat: AgentChatPanel, agentTerminal: AgentTerminalPanel };
+const components = { terminal: TerminalPanel, agentChat: AgentChatPanel, subagent: SubagentPanel, agentTerminal: AgentTerminalPanel };
 
 function EmptyPanel() {
   return (

@@ -11,13 +11,14 @@ import {
   openAgentChat,
   openChatPanel,
   openCommandInTerminal,
+  openSubagentTab,
   openTerminal,
   profileForSource,
   shellQuote,
   terminalPanels,
   toggleTerminalPanel,
 } from "./commands";
-import { endAllChats, useChatsStore } from "../store/chats";
+import { dispatchChat, endAllChats, useChatsStore } from "../store/chats";
 import { useAgentsStore } from "../store/agents";
 import { useProfilesStore } from "../store/profiles";
 
@@ -103,6 +104,31 @@ describe("workbench commands", () => {
     const third = openAgentChat("gemini", { dock: "panel" });
     expect(panel.addPanel).toHaveBeenCalledWith(expect.objectContaining({ id: third, component: "agentChat" }));
     expect(useUiStore.getState().bottomPanelVisible).toBe(true);
+  });
+
+  it("opens a subagent's session in one tab per subagent (#145)", () => {
+    const dock = fakeDock();
+    dockRegistry.set("main", dock);
+    useAgentsStore.setState({ agents: [{ id: "gemini", name: "Gemini CLI", commands: ["gemini"], install: [] }] });
+    endAllChats();
+    const chat = openAgentChat("gemini")!;
+    dispatchChat(chat, {
+      type: "event",
+      event: { type: "update", update: { sessionUpdate: "tool_call", toolCallId: "task-1", title: "Przejrzyj api", kind: "think", status: "in_progress" } },
+    });
+    expect(openSubagentTab(chat, "task-1")).toBe(`${chat}:podagent:task-1`);
+    expect(dock.addPanel).toHaveBeenLastCalledWith({
+      id: `${chat}:podagent:task-1`,
+      component: "subagent",
+      title: "Podagent: Przejrzyj api",
+      params: { chatId: chat, toolId: "task-1" },
+    });
+    // Open already: shown, not added again.
+    expect(openSubagentTab(chat, "task-1")).toBe(`${chat}:podagent:task-1`);
+    expect(dock.addPanel).toHaveBeenCalledTimes(2);
+    expect(openSubagentTab(chat, "nieznany")).toBeNull();
+    expect(openSubagentTab("brak", "task-1")).toBeNull();
+    endAllChats();
   });
 
   it("opens a terminal in the bottom panel and shows it", () => {

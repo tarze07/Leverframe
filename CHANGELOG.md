@@ -4,6 +4,9 @@ Format oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numer
 
 ## [Unreleased]
 
+### Dodane
+- **Sesja podagenta w osobnej karcie** ([#145](https://github.com/tarze07/Leverframe/issues/145)): kliknięcie podagenta w widoku „Rozmowy” (albo *Otwórz osobno* na jego karcie w rozmowie) otwiera kartę „Podagent: …” z klikalną ścieżką (rozmowa › podagent › zagnieżdżony), stanem i liczbą kroków, zadaniem od agenta głównego, krokami i wiadomościami na pełnej szerokości, prośbami o zgodę tego podagenta (z klawiszami 1–9) i jego wynikiem. Karta aktualizuje się na żywo, a po zakończeniu rozmowy zostaje do odczytu. Dotychczasowe przejście do karty w rozmowie jest pod przyciskiem *Pokaż w rozmowie*.
+
 ## [0.19.0] – 2026-12-10
 
 ### Dodane

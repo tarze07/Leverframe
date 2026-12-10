@@ -6,11 +6,14 @@ import {
   initialChat,
   matchingCommands,
   parentToolOf,
+  permissionInSubagent,
   permissionSubagent,
   subagentCounts,
   subagentPath,
   subagentSteps,
   subagentTree,
+  taskOf,
+  toolOutput,
   type ChatAction,
   type ChatState,
 } from "./chatState";
@@ -78,6 +81,7 @@ describe("chat state", () => {
       locations: [{ path: "/a/b.ts", line: 3 }],
       content: [{ type: "content", content: { type: "text", text: "1 failed" } }],
       parent: null,
+      task: null,
     });
     expect(s.tools.t2).toMatchObject({ title: "Szukam", kind: "other", status: "completed" });
   });
@@ -279,6 +283,44 @@ describe("subagents (#139)", () => {
     expect(subagentPath(s, "task-b")).toEqual(["task-b"]);
     // Plain tool calls are no subagents.
     expect(subagentTree(run([ready, task("t", "Czytam")]))).toEqual([]);
+  });
+
+  it("keeps a subagent's instructions and answer, and tells whose requests are its own (#145)", () => {
+    const s = run([
+      ready,
+      up({
+        sessionUpdate: "tool_call",
+        toolCallId: "task-a",
+        title: "Przejrzyj api",
+        kind: "think",
+        status: "in_progress",
+        rawInput: { description: "Przejrzyj api", prompt: "Znajdź błędy w api/", subagent_type: "general-purpose" },
+      } as SessionUpdate),
+      // A later update without input keeps the instructions.
+      up({ sessionUpdate: "tool_call_update", toolCallId: "task-a", title: "Przejrzyj api (2)" }),
+      sub("task-a", { sessionUpdate: "tool_call", toolCallId: "task-b", title: "Zbadaj testy", kind: "think", status: "in_progress" }),
+      sub("task-b", { sessionUpdate: "tool_call", toolCallId: "b1", title: "cargo test", kind: "execute", status: "pending" }),
+      up({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "task-a",
+        status: "completed",
+        content: [
+          { type: "content", content: { type: "text", text: "Dwa błędy." } },
+          { type: "content", content: { type: "text", text: "Naprawione." } },
+        ],
+      }),
+    ]);
+    expect(s.tools["task-a"].task).toBe("Znajdź błędy w api/");
+    expect(s.tools["task-b"].task).toBeNull();
+    expect(toolOutput(s.tools["task-a"])).toBe("Dwa błędy.\nNaprawione.");
+    expect(taskOf({ prompt: "  " })).toBeNull();
+    expect(taskOf("prompt")).toBeNull();
+    expect(taskOf(null)).toBeNull();
+
+    const nested = { toolCallId: "b1", title: "cargo test", ...of("task-b") };
+    expect(permissionInSubagent(s, nested, "task-b")).toBe(true);
+    expect(permissionInSubagent(s, nested, "task-a")).toBe(true); // a subagent of task-a
+    expect(permissionInSubagent(s, { toolCallId: "x", title: "Główny" }, "task-a")).toBe(false);
   });
 
   it("keeps the groups in a saved conversation, and starts over on reset", () => {

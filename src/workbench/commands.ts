@@ -141,6 +141,30 @@ export function chatTitle(chat: ChatEntry): string {
 }
 
 /** Shows a conversation's tab: focuses it where it is, or opens it again in `dock`. */
+/** The tab of a subagent's session (#145): one per subagent of a conversation. */
+export const subagentPanelId = (chatId: string, toolId: string) => `${chatId}:podagent:${toolId}`;
+
+/** Opens (or shows) a subagent's session in its own tab (#145). */
+export function openSubagentTab(chatId: string, toolId: string, dock: DockId = "main") {
+  const chat = chatById(chatId);
+  const tool = chat?.state.tools[toolId];
+  if (!chat || !tool) return null;
+  const id = subagentPanelId(chatId, toolId);
+  for (const d of ["main", "panel"] as DockId[]) {
+    const existing = dockRegistry.get(d)?.getPanel(id);
+    if (existing) {
+      if (d === "panel") useUiStore.getState().showBottomPanel();
+      existing.api.setActive();
+      return id;
+    }
+  }
+  if (dock === "panel") useUiStore.getState().showBottomPanel();
+  const api = dockRegistry.get(dock);
+  if (!api) return null;
+  api.addPanel({ id, component: "subagent", title: `Podagent: ${tool.title}`, params: { chatId, toolId } });
+  return id;
+}
+
 /** Shows a subagent of a conversation (#142): the conversation's tab, with the subagent's card open. */
 export function openSubagent(chatId: string, toolId: string) {
   if (!openChatPanel(chatId)) return null;
