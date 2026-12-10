@@ -11,7 +11,16 @@ import { LOG_AGENT_NAMES, type LogSummary } from "../features/sessions/agentLogs
 import { terminalRegistry } from "../features/terminal/registry";
 import type { TerminalPanelParams } from "../features/terminal/TerminalPanel";
 import { dockRegistry, type DockId } from "./docks";
-import { chatById, chatForHistory, createChat, endChat, requestChatScroll, type ChatEntry, type ChatParams } from "../store/chats";
+import {
+  chatById,
+  chatForHistory,
+  createChat,
+  endChat,
+  focusSubagent,
+  requestChatScroll,
+  type ChatEntry,
+  type ChatParams,
+} from "../store/chats";
 
 let counter = 0;
 const newPanelId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${++counter}`;
@@ -132,6 +141,13 @@ export function chatTitle(chat: ChatEntry): string {
 }
 
 /** Shows a conversation's tab: focuses it where it is, or opens it again in `dock`. */
+/** Shows a subagent of a conversation (#142): the conversation's tab, with the subagent's card open. */
+export function openSubagent(chatId: string, toolId: string) {
+  if (!openChatPanel(chatId)) return null;
+  focusSubagent(chatId, toolId);
+  return chatId;
+}
+
 export function openChatPanel(chatId: string, dock: DockId = "main") {
   const chat = chatById(chatId);
   if (!chat) return null;

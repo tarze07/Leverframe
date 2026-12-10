@@ -14,13 +14,16 @@ vi.mock("./acpClient", () => ({
   }),
 }));
 const openChatPanel = vi.fn();
+const openSubagent = vi.fn();
 vi.mock("../../workbench/commands", async (original) => ({
   ...(await original<typeof import("../../workbench/commands")>()),
   openChatPanel: (...a: unknown[]) => openChatPanel(...a),
+  openSubagent: (...a: unknown[]) => openSubagent(...a),
 }));
 
 import { ChatsView } from "./ChatsView";
-import { createChat, endAllChats, sendChat, useChatsStore } from "../../store/chats";
+import { createChat, endAllChats, focusSubagent, sendChat, subagentFocused, useChatsStore } from "../../store/chats";
+import type { SessionUpdate } from "./acpClient";
 
 const ready = (i: number) =>
   act(() => {
@@ -86,5 +89,75 @@ describe("ChatsView", () => {
     expect(screen.getByRole("listitem")).toHaveTextContent("Agent zakończył działanie");
     fireEvent.click(screen.getByLabelText("Usuń z listy"));
     expect(useChatsStore.getState().chats[id]).toBeUndefined();
+  });
+
+  it("counts a conversation's subagents and lists them; a click shows one in the conversation (#142)", async () => {
+    const id = createChat({ agentId: "claude" });
+    await vi.waitFor(() => expect(emitters).toHaveLength(1));
+    ready(0);
+    const up = (update: SessionUpdate, parent?: string) =>
+      emitters[0]({ type: "update", update: (parent ? { ...update, _meta: { claudeCode: { parentToolUseId: parent } } } : update) as SessionUpdate });
+    const task = (toolCallId: string, title: string, status: "in_progress" | "completed" | "failed") =>
+      up({ sessionUpdate: "tool_call", toolCallId, title, kind: "think", status });
+    act(() => {
+      task("task-api", "Przejrzyj api", "in_progress");
+      task("task-web", "Przejrzyj web", "completed");
+      task("task-old", "Stary podagent", "failed");
+      up({ sessionUpdate: "tool_call", toolCallId: "api-1", title: "Czytam api", kind: "read", status: "completed" }, "task-api");
+      up({ sessionUpdate: "tool_call", toolCallId: "web-1", title: "Czytam web", kind: "read", status: "completed" }, "task-web");
+      up({ sessionUpdate: "tool_call", toolCallId: "old-1", title: "Czytam", kind: "read", status: "failed" }, "task-old");
+      // A plain call of the main agent is no subagent.
+      up({ sessionUpdate: "tool_call", toolCallId: "main-1", title: "ls", kind: "execute", status: "completed" });
+    });
+    render(<ChatsView />);
+    const row = screen.getAllByRole("listitem")[0];
+    expect(row).toHaveTextContent("Podagenci: 1 w toku · 1 gotowe · 1 błąd");
+    expect(screen.queryByRole("list", { name: /Podagenci rozmowy/ })).toBeNull();
+
+    fireEvent.click(within(row).getByLabelText(/Pokaż podagentów/));
+    const list = screen.getByRole("list", { name: /Podagenci rozmowy/ });
+    const items = within(list).getAllByRole("listitem");
+    expect(items.map((i) => i.textContent)).toEqual([
+      "Przejrzyj apiw toku · 1 krok",
+      "Przejrzyj webgotowe · 1 krok",
+      "Stary podagentbłąd · 1 krok",
+    ]);
+    fireEvent.click(within(items[1]).getByRole("button"));
+    expect(openSubagent).toHaveBeenCalledWith(id, "task-web");
+
+    // A subagent asking for a decision is named and shown at once.
+    fireEvent.click(within(row).getByLabelText(/Ukryj podagentów/));
+    act(() =>
+      emitters[0]({
+        type: "permission",
+        requestId: 1,
+        toolCall: { toolCallId: "api-2", title: "cargo test", ...{ _meta: { claudeCode: { parentToolUseId: "task-api" } } } },
+        options: [{ optionId: "a", name: "Zezwól", kind: "allow_once" }],
+      }),
+    );
+    expect(row).toHaveTextContent("czeka na decyzję – podagent: Przejrzyj api");
+    const asking = within(screen.getByRole("list", { name: /Podagenci rozmowy/ })).getByRole("listitem", { name: "Podagent Przejrzyj api" });
+    expect(asking).toHaveTextContent("czeka na decyzję");
+  });
+
+  it("opens a subagent's card and the cards around it, and asks its tab to show it (#142)", async () => {
+    const id = createChat({ agentId: "claude" });
+    await vi.waitFor(() => expect(emitters).toHaveLength(1));
+    ready(0);
+    act(() => {
+      emitters[0]({ type: "update", update: { sessionUpdate: "tool_call", toolCallId: "outer", title: "Zewnętrzny", kind: "think", status: "in_progress" } });
+      emitters[0]({
+        type: "update",
+        update: { sessionUpdate: "tool_call", toolCallId: "inner", title: "Wewnętrzny", kind: "think", status: "in_progress", _meta: { claudeCode: { parentToolUseId: "outer" } } } as SessionUpdate,
+      });
+    });
+    act(() => focusSubagent(id, "inner"));
+    const chat = () => useChatsStore.getState().chats[id];
+    expect(chat().expanded).toEqual({ outer: true, inner: true });
+    expect(chat().focusTool).toEqual({ id: "inner", seq: 1 });
+    act(() => subagentFocused(id, 0));
+    expect(chat().focusTool).not.toBeNull();
+    act(() => subagentFocused(id, 1));
+    expect(chat().focusTool).toBeNull();
   });
 });

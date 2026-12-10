@@ -5,9 +5,25 @@ import { useAgentsStore } from "../../store/agents";
 import { useProfilesStore } from "../../store/profiles";
 import { isWaiting, useChatsStore, type ChatEntry } from "../../store/chats";
 import { useUiStore } from "../../store/ui";
-import { chatTitle, endAgentChat, openChatPanel } from "../../workbench/commands";
+import { chatTitle, endAgentChat, openChatPanel, openSubagent } from "../../workbench/commands";
 import { folderName } from "../agents/agentsClient";
 import { CHAT_STATUS } from "./AgentChatPanel";
+import { permissionSubagent, subagentCounts, subagentTree, type SubagentNode } from "./chatState";
+import { stepsLabel } from "./ToolCard";
+
+const SUBAGENT_STATUS: Record<SubagentNode["status"], string> = {
+  pending: "w toku",
+  in_progress: "w toku",
+  completed: "gotowe",
+  failed: "błąd",
+};
+
+/** „Podagenci: 2 w toku · 1 gotowe · 1 błąd” (#142). */
+export function subagentSummary(nodes: SubagentNode[]): string | null {
+  const c = subagentCounts(nodes);
+  const parts = [c.running && `${c.running} w toku`, c.done && `${c.done} gotowe`, c.failed && `${c.failed} błąd`].filter(Boolean);
+  return parts.length ? `Podagenci: ${parts.join(" · ")}` : null;
+}
 
 /** What a conversation is about: its title, or the beginning of the first message. */
 function topic(chat: ChatEntry): string | null {
@@ -61,12 +77,24 @@ function ChatRow({ id }: { id: string }) {
   const agentName = useAgentsStore((s) => (chat ? s.agentById(chat.params.agentId)?.name : undefined));
   const profileName = useProfilesStore((s) => (chat ? s.byId(chat.params.profileId ?? s.defaultProfileId)?.name : undefined));
   const [confirm, setConfirm] = useState(false);
+  const [showSubagents, setShowSubagents] = useState(false);
   if (!chat) return null;
   const { state } = chat;
   const waiting = isWaiting(state);
   const working = state.status === "busy" || state.status === "starting";
   const subject = topic(chat);
-  const status = waiting ? "czeka na decyzję" : chat.historyLoading ? "wczytywanie…" : CHAT_STATUS[state.status];
+  const subagents = subagentTree(state);
+  const summary = subagentSummary(subagents);
+  const asking = state.permissions.map((p) => permissionSubagent(state, p.toolCall)).find((t) => !!t);
+  const status = waiting
+    ? asking
+      ? `czeka na decyzję – podagent: ${asking.title}`
+      : "czeka na decyzję"
+    : chat.historyLoading
+      ? "wczytywanie…"
+      : CHAT_STATUS[state.status];
+  // A subagent waiting for the user is shown at once.
+  const subagentsOpen = showSubagents || subagents.some((n) => n.waiting);
   const end = () => {
     setConfirm(false);
     endAgentChat(id);
@@ -84,7 +112,9 @@ function ChatRow({ id }: { id: string }) {
         </div>
         {subject && <span className="truncate text-[12px] text-lf-fg/90">{subject}</span>}
         <span className="flex items-center gap-1.5 text-[11px] text-lf-muted">
-          <span className={waiting ? "font-semibold text-lf-accent" : state.status === "error" ? "text-lf-danger" : ""}>{status}</span>
+          <span className={`truncate ${waiting ? "font-semibold text-lf-accent" : state.status === "error" ? "text-lf-danger" : ""}`} title={status}>
+            {status}
+          </span>
           {chat.params.cwd && (
             <span className="truncate" title={chat.params.cwd}>
               · {folderName(chat.params.cwd)}
@@ -92,6 +122,25 @@ function ChatRow({ id }: { id: string }) {
           )}
         </span>
       </button>
+      {summary && (
+        <div className="flex items-center gap-1 px-2 pb-1 text-[11px] text-lf-muted">
+          <button
+            type="button"
+            aria-expanded={subagentsOpen}
+            aria-label={`${subagentsOpen ? "Ukryj" : "Pokaż"} podagentów: ${chatTitle(chat)}`}
+            disabled={subagents.some((n) => n.waiting)}
+            onClick={() => setShowSubagents((v) => !v)}
+            className="flex min-w-0 items-center gap-1 rounded hover:text-lf-fg disabled:cursor-default"
+          >
+            <span className={`codicon codicon-chevron-${subagentsOpen ? "down" : "right"}`} aria-hidden />
+            <span className="codicon codicon-hubot" aria-hidden />
+            <span className="truncate">{summary}</span>
+          </button>
+        </div>
+      )}
+      {summary && subagentsOpen && (
+        <SubagentList chatId={id} nodes={subagents} label={`Podagenci rozmowy ${chatTitle(chat)}`} depth={0} />
+      )}
       {confirm ? (
         <div className="flex items-center gap-2 px-2 pb-1.5 text-xs">
           <span className="text-lf-fg">Agent jeszcze pracuje. Zakończyć?</span>
@@ -114,5 +163,41 @@ function ChatRow({ id }: { id: string }) {
         </button>
       )}
     </li>
+  );
+}
+
+/** A conversation's subagents (#142): a click shows the subagent's card in the conversation. */
+function SubagentList({ chatId, nodes, label, depth }: { chatId: string; nodes: SubagentNode[]; label: string; depth: number }) {
+  return (
+    <ul aria-label={label} className="flex flex-col pb-1" style={{ paddingLeft: `${16 + depth * 12}px` }}>
+      {nodes.map((n) => (
+        <li key={n.id} aria-label={`Podagent ${n.title}`}>
+          <button
+            type="button"
+            onClick={() => openSubagent(chatId, n.id)}
+            title={`Pokaż podagenta w rozmowie: ${n.title}`}
+            className={`flex w-full items-center gap-1.5 rounded px-1 py-0.5 text-left text-[12px] hover:bg-lf-elevated ${n.waiting ? "text-lf-accent" : "text-lf-fg/90"}`}
+          >
+            <span
+              className={`codicon shrink-0 ${
+                n.waiting
+                  ? "codicon-bell-dot"
+                  : n.status === "failed"
+                    ? "codicon-error text-lf-danger"
+                    : n.status === "completed"
+                      ? "codicon-pass text-lf-muted"
+                      : "codicon-loading codicon-modifier-spin text-lf-muted"
+              }`}
+              aria-hidden
+            />
+            <span className="min-w-0 flex-1 truncate">{n.title}</span>
+            <span className={`shrink-0 text-[11px] ${n.waiting ? "font-semibold" : "text-lf-subtle"}`}>
+              {n.waiting ? "czeka na decyzję" : SUBAGENT_STATUS[n.status]} · {stepsLabel(n.steps)}
+            </span>
+          </button>
+          {n.children.length > 0 && <SubagentList chatId={chatId} nodes={n.children} label={`Podagenci: ${n.title}`} depth={1} />}
+        </li>
+      ))}
+    </ul>
   );
 }

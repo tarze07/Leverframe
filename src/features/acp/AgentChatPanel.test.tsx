@@ -57,7 +57,7 @@ vi.mock("./acpClient", () => ({ startAcp: (req: unknown, onEvent: (e: AcpEvent) 
 
 import { AgentChatPanel, type AgentChatParams } from "./AgentChatPanel";
 import { stepsLabel } from "./ToolCard";
-import { createChat, endAllChats, endChat, requestChatScroll, useChatsStore, type ChatParams } from "../../store/chats";
+import { createChat, endAllChats, endChat, focusSubagent, requestChatScroll, useChatsStore, type ChatParams } from "../../store/chats";
 
 const panelApi = { id: "chat-7", title: "Claude Code · rozmowa", setTitle: vi.fn() };
 /** A new conversation (as the Agenci view starts it) shown in a tab. */
@@ -280,6 +280,26 @@ describe("AgentChatPanel", () => {
     expect(within(card).getByLabelText("Kroki podagenta: Przejrzyj api")).toHaveTextContent("cargo test");
     act(() => emit({ type: "permissionClosed", requestId: 8 }));
     expect(within(card).queryByLabelText("Kroki podagenta: Przejrzyj api")).not.toBeInTheDocument();
+  });
+
+  it("opens the card of a subagent shown from the conversations list, with the cards around it (#142)", async () => {
+    const p = props({ agentId: "claude" });
+    render(<AgentChatPanel {...p} />);
+    await ready();
+    const of = (parent: string) => ({ _meta: { claudeCode: { parentToolUseId: parent } } });
+    update({ sessionUpdate: "tool_call", toolCallId: "task-1", title: "Przejrzyj api", kind: "think", status: "in_progress" });
+    update({ sessionUpdate: "tool_call", toolCallId: "task-2", title: "Zbadaj testy", kind: "think", status: "in_progress", ...of("task-1") } as SessionUpdate);
+    update({ sessionUpdate: "tool_call", toolCallId: "s1", title: "Czytam testy", kind: "read", status: "completed", ...of("task-2") } as SessionUpdate);
+    expect(screen.queryByLabelText("Kroki podagenta: Przejrzyj api")).not.toBeInTheDocument();
+
+    act(() => focusSubagent(p.params.chatId, "task-2"));
+    const inner = within(screen.getByLabelText("Kroki podagenta: Przejrzyj api")).getByRole("group", { name: "Podagent: Zbadaj testy" });
+    expect(within(inner).getByLabelText("Kroki podagenta: Zbadaj testy")).toHaveTextContent("Czytam testy");
+    // The request is done once the tab has shown the card.
+    await waitFor(() => expect(useChatsStore.getState().chats[p.params.chatId].focusTool).toBeNull());
+    // The open state stays with the conversation, so the list and the tab agree.
+    fireEvent.click(within(inner).getByRole("button", { name: "Zwiń kroki podagenta: Zbadaj testy" }));
+    expect(useChatsStore.getState().chats[p.params.chatId].expanded).toMatchObject({ "task-1": true, "task-2": false });
   });
 
   it("shows the command and the change, takes number keys, and marks the tab while waiting", async () => {
