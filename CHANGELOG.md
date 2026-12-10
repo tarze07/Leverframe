@@ -4,6 +4,8 @@ Format oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numer
 
 ## [Unreleased]
 
+## [0.19.0] – 2026-12-10
+
 ### Dodane
 - **Podagenci na liście rozmów** ([#142](https://github.com/tarze07/Leverframe/issues/142)): w widoku „Rozmowy” rozmowa z podagentami ma licznik (*Podagenci: 2 w toku · 1 gotowe · 1 błąd*) i rozwijaną listę podagentów (także zagnieżdżonych) ze stanem i liczbą kroków. Kliknięcie podagenta przełącza na rozmowę, otwiera jego kartę i przewija do niej. Prośba o zgodę od podagenta jest widoczna od razu: *czeka na decyzję – podagent: …*, z wyróżnionym podagentem na rozwiniętej liście.
 
@@ -278,6 +280,7 @@ Pierwsza wersja testowa (alfa). Obejmuje etapy 0–2 [planu projektu](https://gi
 - Panele „Agenci”, „Sesje” i „Pliki” są jeszcze puste (etapy 3–6).
 - Brak automatycznych aktualizacji.
 
+[0.19.0]: https://github.com/tarze07/Leverframe/releases/tag/v0.19.0
 [0.18.0]: https://github.com/tarze07/Leverframe/releases/tag/v0.18.0
 [0.17.0]: https://github.com/tarze07/Leverframe/releases/tag/v0.17.0
 [0.16.0]: https://github.com/tarze07/Leverframe/releases/tag/v0.16.0
