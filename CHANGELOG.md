@@ -4,6 +4,9 @@ Format oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numer
 
 ## [Unreleased]
 
+### Poprawione
+- **Tryb rozmowy ze zmiennymi powłoki logowania** ([#151](https://github.com/tarze07/Leverframe/issues/151)): adapter ACP dostaje całe środowisko powłoki logowania profilu (lokalnie, WSL, SSH, kontener, sandbox `sbx`), a nie tylko `PATH` – np. Claude przez proxy LiteLLM z `ANTHROPIC_BASE_URL` i tokenem w `~/.bashrc` sandboksu nie zgłasza już braku autoryzacji. Wyjście plików startowych nie trafia do rozmowy, zawieszony plik startowy jest przerywany po 8 s (z wpisem w „Log agenta”), zmienne profilu Leverframe mają pierwszeństwo. Panel logowania podpowiada, skąd agent bierze zmienne.
+
 ## [0.21.0] – 2026-12-11
 
 ### Dodane

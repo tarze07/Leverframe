@@ -1,14 +1,14 @@
 //! How an ACP agent process is started for a terminal profile. No PTY: the agent talks
 //! JSON-RPC on plain stdin/stdout pipes.
 //!
-//! POSIX environments (local Linux/macOS, WSL, SSH hosts) run a small `sh` script: the login
-//! shell's `PATH` (agents installed with npm / nvm live there), `cd` for SSH, then a line with the
-//! absolute working directory on **stderr** (the agent needs an absolute `cwd` in its own file
+//! POSIX environments (local Linux/macOS, WSL, SSH hosts, containers, sandboxes) run a small `sh`
+//! script: the environment of the user's login shell ([`LOGIN_ENV_PRELUDE`] – `PATH` of npm / nvm,
+//! but also API keys and proxy addresses exported in `.bashrc`), `cd` for SSH, then a line with
+//! the absolute working directory on **stderr** (the agent needs an absolute `cwd` in its own file
 //! system, which we cannot compute for WSL or a remote host) and finally `exec` of the agent.
 
 use std::path::{Path, PathBuf};
 
-use crate::agents::LOGIN_PATH_PRELUDE;
 use crate::profiles::{Profile, ProfileKind};
 use crate::pty::commands::wsl_unc_to_linux;
 
@@ -46,9 +46,82 @@ fn sh_dir(dir: &str) -> String {
     }
 }
 
-/// The `sh` script that starts `command` (program + arguments).
-pub fn posix_script(command: &[String], cd: Option<&str>) -> String {
-    let mut s = String::from(LOGIN_PATH_PRELUDE);
+/// POSIX `sh` lines that take the whole environment of the user's login+interactive shell
+/// (`$SHELL -ilc`): agents read their credentials from it (e.g. `ANTHROPIC_BASE_URL` and
+/// `ANTHROPIC_AUTH_TOKEN` of a LiteLLM proxy set in `.bashrc`), not only `PATH`.
+///
+/// - `sh -c 'export -p'` inside the login shell prints the variables quoted for `sh`, between
+///   markers: what the startup files print themselves (greetings, `echo`) is dropped, so the
+///   protocol stream stays clean. stdin is `/dev/null` (it belongs to the protocol) and stderr is
+///   discarded.
+/// - The login shell gets [`LOGIN_ENV_TIMEOUT_SECS`] seconds; startup files that hang are killed
+///   (`SIGKILL`: an interactive shell ignores `SIGTERM`). The output goes to a `mktemp` file (mode
+///   0600, removed at once), so a program left running by `.bashrc` cannot hold the script; without
+///   `mktemp` it is read from a pipe, with no time limit.
+/// - `PATH` of the login shell goes first, the inherited one after it; `PWD`, `OLDPWD` and
+///   `SHLVL` and the variables named by `@@LF-KEEP@@` lines (set by Leverframe) keep their values.
+/// - When the environment cannot be read (no `$SHELL`, a hanging `.bashrc`), the agent starts with
+///   the inherited one and a line on stderr says so (shown in the agent's log). Values never go
+///   into the script's text or its output.
+pub const LOGIN_ENV_PRELUDE: &str = r#"lf_cmd='printf "@@ENV@@"; command sh -c "export -p"; printf "@@END@@"'
+lf_f=$(mktemp 2>/dev/null) || lf_f=
+if [ -n "$lf_f" ]; then
+  "${SHELL:-/bin/sh}" -ilc "$lf_cmd" </dev/null >"$lf_f" 2>/dev/null & lf_p=$!
+  (sleep @@LF-TIMEOUT@@; kill -9 "$lf_p") >/dev/null 2>&1 & lf_w=$!
+  wait "$lf_p" 2>/dev/null; kill "$lf_w" 2>/dev/null
+  lf_env=$(cat "$lf_f"); rm -f "$lf_f"
+else
+  lf_env=$("${SHELL:-/bin/sh}" -ilc "$lf_cmd" </dev/null 2>/dev/null)
+fi
+case "$lf_env" in *@@ENV@@*@@END@@*)
+  lf_env=${lf_env#*@@ENV@@}; lf_env=${lf_env%@@END@@*}
+  lf_inherited=$PATH; lf_pwd=$PWD
+@@LF-KEEP@@  command eval "$lf_env" 2>/dev/null || echo "Leverframe: część zmiennych powłoki logowania (${SHELL:-/bin/sh}) nie została przejęta" >&2
+  PWD=$lf_pwd
+@@LF-RESTORE@@  case ":$PATH:" in *":$lf_inherited:"*) ;; *) PATH="${PATH:+$PATH:}$lf_inherited" ;; esac; export PATH ;;
+*) echo "Leverframe: nie udało się odczytać środowiska powłoki logowania (${SHELL:-/bin/sh}); agent dostaje środowisko bez zmiennych z jej plików startowych" >&2 ;;
+esac
+unset lf_cmd lf_f lf_env lf_p lf_w lf_inherited lf_pwd
+"#;
+
+/// Seconds the login shell may take to print its environment (the session waits 15 s for the
+/// working directory line that follows).
+pub const LOGIN_ENV_TIMEOUT_SECS: u32 = 8;
+
+fn valid_env_name(n: &str) -> bool {
+    let mut chars = n.chars();
+    matches!(chars.next(), Some(c) if c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// [`LOGIN_ENV_PRELUDE`] keeping the values of `keep` (variables set by Leverframe for the
+/// process) over those of the login shell. Only names go into the script, never values.
+pub fn login_env_prelude(keep: &[String]) -> String {
+    let names: Vec<&str> =
+        ["OLDPWD", "SHLVL"]
+            .into_iter()
+            .chain(keep.iter().map(String::as_str).filter(|n| {
+                valid_env_name(n) && !matches!(*n, "PATH" | "PWD" | "OLDPWD" | "SHLVL")
+            }))
+            .collect();
+    let mut save = String::new();
+    let mut restore = String::new();
+    for (i, n) in names.iter().enumerate() {
+        save.push_str(&format!("  lf_k{i}=${{{n}-}}; lf_s{i}=${{{n}+1}}\n"));
+        restore.push_str(&format!(
+            "  if [ -n \"$lf_s{i}\" ]; then {n}=$lf_k{i}; export {n}; else unset {n}; fi; unset lf_k{i} lf_s{i}\n"
+        ));
+    }
+    LOGIN_ENV_PRELUDE
+        .replace("@@LF-TIMEOUT@@", &LOGIN_ENV_TIMEOUT_SECS.to_string())
+        .replace("@@LF-KEEP@@", &save)
+        .replace("@@LF-RESTORE@@", &restore)
+}
+
+/// The `sh` script that starts `command` (program + arguments) with the login shell's
+/// environment; `keep` names the variables Leverframe set, which win over the shell's.
+pub fn posix_script(command: &[String], cd: Option<&str>, keep: &[String]) -> String {
+    let mut s = login_env_prelude(keep);
     if let Some(dir) = cd {
         s.push_str(&format!(
             "cd -- {} || {{ echo \"Leverframe: nie ma katalogu {}\" >&2; exit 1; }}\n",
@@ -119,7 +192,7 @@ pub fn launch_for(
                 ]);
             }
             args.extend(["-e", "sh", "-c"].map(String::from));
-            args.push(posix_script(command, None));
+            args.push(posix_script(command, None, &[]));
             AcpLaunch {
                 program: spec.program,
                 args,
@@ -139,7 +212,7 @@ pub fn launch_for(
             // The remote login shell may not be POSIX (fish): run the script with sh explicitly.
             args.push(format!(
                 "sh -c {}",
-                sh_quote(&posix_script(command, Some(remote_dir.unwrap_or("~"))))
+                sh_quote(&posix_script(command, Some(remote_dir.unwrap_or("~")), &[]))
             ));
             AcpLaunch {
                 program: spec.program,
@@ -175,7 +248,7 @@ pub fn launch_for(
                     target.user.as_deref(),
                     Some(workdir),
                     false,
-                    posix_script(command, None),
+                    posix_script(command, None, &[]),
                 ),
             );
             AcpLaunch {
@@ -204,7 +277,7 @@ pub fn launch_for(
             };
             AcpLaunch {
                 program: sbx.to_string(),
-                args: crate::sbx::exec_args(&name, false, &posix_script(command, remote_dir)),
+                args: crate::sbx::exec_args(&name, false, &posix_script(command, remote_dir, &[])),
                 raw_args: None,
                 env: vec![],
                 cwd: None,
@@ -229,9 +302,11 @@ pub fn launch_for(
                     env.push(("SHELL".into(), spec.program.clone()));
                 }
             }
+            // Leverframe's variables (the profile's, SHELL) win over the login shell's.
+            let keep: Vec<String> = env.iter().map(|(k, _)| k.clone()).collect();
             AcpLaunch {
                 program: "/bin/sh".into(),
-                args: vec!["-c".into(), posix_script(command, None)],
+                args: vec!["-c".into(), posix_script(command, None, &keep)],
                 raw_args: None,
                 env,
                 cwd: local_cwd,
@@ -271,10 +346,10 @@ mod tests {
 
     #[test]
     fn scripts_quote_every_word_and_report_the_directory() {
-        let s = posix_script(&cmd(&["gemini", "--acp", "it's"]), Some("~/my app"));
+        let s = posix_script(&cmd(&["gemini", "--acp", "it's"]), Some("~/my app"), &[]);
         assert!(
-            s.starts_with(LOGIN_PATH_PRELUDE),
-            "PATH of the login shell first"
+            s.starts_with(&login_env_prelude(&[])),
+            "the login shell's environment first"
         );
         assert!(s.contains("cd -- ~/'my app' ||"));
         assert!(s.contains("printf '@@LF-CWD@@%s\\n' \"$PWD\" >&2"));
@@ -295,6 +370,14 @@ mod tests {
         assert_eq!(l.program, "/bin/sh");
         assert_eq!(l.args[0], "-c");
         assert!(l.args[1].ends_with("exec 'claude-agent-acp'\n"));
+        assert!(
+            l.args[1].starts_with(&login_env_prelude(&["LANG".into(), "SHELL".into()])),
+            "Leverframe's variables win over the login shell's"
+        );
+        assert!(
+            !l.args[1].contains("pl_PL"),
+            "values never go into the script"
+        );
         assert!(l.env.contains(&("SHELL".into(), "/bin/zsh".into())));
         assert!(
             l.env.contains(&("LANG".into(), "pl_PL.UTF-8".into())),
@@ -453,5 +536,161 @@ mod tests {
         p.command = String::new();
         let l = launch_for(Some(&p), &cmd(&["x"]), None, Some("/w"), false);
         assert_eq!(l.program, "sbx");
+    }
+
+    #[test]
+    fn the_prelude_keeps_only_valid_names_and_never_values() {
+        let p = login_env_prelude(&[
+            "LANG".into(),
+            "BAD NAME".into(),
+            "PATH".into(),
+            "a;b".into(),
+        ]);
+        assert!(p.contains("lf_k2=${LANG-}"), "{p}");
+        assert!(!p.contains("BAD") && !p.contains("a;b") && !p.contains("${PATH-}"));
+        assert!(p.contains("sleep 8;"));
+        assert!(p.contains("kill -9"));
+        assert!(!p.contains("@@LF-"), "every placeholder replaced");
+    }
+
+    /// Runs the launch script of `agent` (an `sh` command) the way the session does, with `HOME`
+    /// holding `bashrc` and `SHELL` = bash. Returns stdout, stderr and how long it took.
+    #[cfg(unix)]
+    fn run_script(
+        bashrc: &str,
+        shell: &str,
+        agent: &str,
+        env: &[(&str, &str)],
+        keep: &[&str],
+    ) -> (String, String, std::time::Duration) {
+        use std::process::{Command, Stdio};
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static N: AtomicU32 = AtomicU32::new(0);
+        let home = std::env::temp_dir().join(format!(
+            "lf-acp-env-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::write(home.join(".bashrc"), bashrc).unwrap();
+        std::fs::write(home.join(".bash_profile"), ". ~/.bashrc\n").unwrap();
+        let work = home.join("projekt");
+        std::fs::create_dir(&work).unwrap();
+        let keep: Vec<String> = keep.iter().map(|s| s.to_string()).collect();
+        let script = posix_script(&cmd(&["sh", "-c", agent]), None, &keep);
+        let started = std::time::Instant::now();
+        let out = Command::new("/bin/sh")
+            .args(["-c", &script])
+            .current_dir(&work)
+            .env("HOME", &home)
+            .env("SHELL", shell)
+            .envs(env.iter().copied())
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+        let stderr =
+            String::from_utf8_lossy(&out.stderr).replace(&*work.to_string_lossy(), "<projekt>");
+        let _ = std::fs::remove_dir_all(&home);
+        (stdout, stderr, started.elapsed())
+    }
+
+    #[cfg(unix)]
+    fn has_bash() -> bool {
+        Path::new("/bin/bash").exists()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_agent_gets_the_login_shell_environment_with_a_clean_stdout() {
+        if !has_bash() {
+            return;
+        }
+        let bashrc = "echo 'Witaj w powłoce'\nprintf 'bez nowej linii'\n\
+                      export ANTHROPIC_BASE_URL=http://litellm:4000\n\
+                      export ANTHROPIC_AUTH_TOKEN='sk-a b$c\"d'\"'\"'e'\n\
+                      export LF_MULTI='linia 1\nlinia 2'\n\
+                      export LANG=C\nexport PATH=\"$HOME/bin:$PATH\"\ncd /\n";
+        let (out, err, _) = run_script(
+            bashrc,
+            "/bin/bash",
+            r#"printf '%s|%s|%s|%s|%s|%s' "$ANTHROPIC_BASE_URL" "$ANTHROPIC_AUTH_TOKEN" "$LF_MULTI" "$LANG" "$PWD" "$(pwd)"; case ":$PATH:" in *"/bin:"*) printf '|path' ;; esac"#,
+            &[("LANG", "pl_PL.UTF-8")],
+            &["LANG"],
+        );
+        let pwd_line = err
+            .lines()
+            .find_map(|l| l.strip_prefix(CWD_MARKER))
+            .unwrap_or_default();
+        assert_eq!(pwd_line, "<projekt>", "{err}");
+        let (vars, rest) = out.split_at(out.rfind('|').unwrap());
+        assert_eq!(rest, "|path", "{out}");
+        let parts: Vec<&str> = vars.split('|').collect();
+        assert_eq!(
+            parts[0], "http://litellm:4000",
+            "no noise of the startup files: {out}"
+        );
+        assert_eq!(parts[1], "sk-a b$c\"d'e");
+        assert_eq!(parts[2], "linia 1\nlinia 2");
+        assert_eq!(parts[3], "pl_PL.UTF-8", "the profile's variable wins");
+        assert!(
+            parts[4].ends_with("/projekt") && parts[5].ends_with("/projekt"),
+            "cd in .bashrc ignored: {out}"
+        );
+        assert!(!err.contains("Leverframe:"), "{err}");
+        assert!(!err.contains("sk-a"), "the token is never printed");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn without_a_usable_login_shell_the_agent_still_starts() {
+        let (out, err, _) = run_script(
+            "",
+            "/nie/ma/powloki",
+            "printf 'ok:%s' \"$LF_X\"",
+            &[("LF_X", "1")],
+            &[],
+        );
+        assert_eq!(out, "ok:1");
+        assert!(
+            err.contains("nie udało się odczytać środowiska powłoki logowania"),
+            "{err}"
+        );
+        assert!(err.contains(CWD_MARKER));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_broken_bashrc_still_gives_its_variables() {
+        if !has_bash() {
+            return;
+        }
+        let (out, err, _) = run_script(
+            "export LF_TOKEN=t1\nnie_ma_takiego_polecenia\nif then\n",
+            "/bin/bash",
+            "printf '%s' \"$LF_TOKEN\"",
+            &[],
+            &[],
+        );
+        assert_eq!(out, "t1", "{err}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_hanging_startup_file_is_cut_off() {
+        if !has_bash() {
+            return;
+        }
+        let (out, err, took) = run_script(
+            "export LF_A=1\nwhile :; do :; done\n",
+            "/bin/bash",
+            "printf 'ok'",
+            &[],
+            &[],
+        );
+        assert_eq!(out, "ok");
+        assert!(err.contains("nie udało się odczytać"), "{err}");
+        assert!(took < std::time::Duration::from_secs(14), "{took:?}");
     }
 }

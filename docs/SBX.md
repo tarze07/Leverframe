@@ -86,6 +86,6 @@ Testy E2E używają atrapy `sbx` (`e2e/fixtures.mjs`), więc formaty prawdziwego
 6. „Kopiuj pliki” w obie strony i „Kopiuj do sandboksu…” z drzewa plików.
 7. Sieć: dodanie hosta dla sandboksu i dla wszystkich, usunięcie reguły; reguły zestawów widoczne bez przycisku usuwania. Porty: `8080:3000` z serwerem w sandboksie i „Otwórz w przeglądarce”. Sekrety: „Ustaw sekret…” i nazwa na liście (bez wartości).
 8. Agenci z profilem sandboksu: wykrywanie (wersje agentów z sandboksu), „Terminal” agenta, sesja w historii z folderem sandboksu, logi agenta w historii („Sandbox: …”).
-9. Rozmowa: z zainstalowanym adapterem ACP – odpowiedź agenta, zgoda na zapis pliku w projekcie, polecenie terminala agenta (np. `ls`) z wynikiem; bez adaptera – czytelny błąd uruchomienia.
+9. Rozmowa: z zainstalowanym adapterem ACP – odpowiedź agenta (także z Claude przez LiteLLM: `ANTHROPIC_BASE_URL` i token tylko w `~/.bashrc` sandboksu), zgoda na zapis pliku w projekcie, polecenie terminala agenta (np. `ls`) z wynikiem; bez adaptera – czytelny błąd uruchomienia.
 10. Zadanie w trybie rozmowy i terminala: pierwsza wiadomość z pełną ścieżką pliku, status „W toku” → „Do sprawdzenia”; sandbox bez workspace – kopia pliku i „Pobierz wynik”.
 11. Usunięcie sandboksu (z potwierdzeniem) – znika z listy i z profili, folder projektu zostaje.

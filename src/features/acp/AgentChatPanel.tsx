@@ -362,7 +362,11 @@ function Chat({ chat, api }: { chat: ChatEntry; api: IDockviewPanelProps<AgentCh
 
         {state.status === "auth" && (
           <div role="group" aria-label="Logowanie" className="mb-2 rounded border border-lf-border bg-lf-elevated p-2">
-            <p className="mb-1.5 text-lf-fg">{state.authMessage || "Agent wymaga zalogowania."}</p>
+            <p className="mb-1 text-lf-fg">{state.authMessage || "Agent wymaga zalogowania."}</p>
+            <p className="mb-1.5 text-lf-muted">
+              Dane logowania w zmiennych środowiska (np. token LiteLLM) agent dostaje z powłoki logowania profilu, tak jak terminal – jeśli są w niej
+              ustawione, sprawdź „Log agenta”.
+            </p>
             <div className="flex flex-wrap gap-1">
               {state.authMethods
                 .filter((m) => m.type !== "terminal")
