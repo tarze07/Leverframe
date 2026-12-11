@@ -52,6 +52,11 @@ pub struct AgentDef {
     /// Environment of the agent (terminal and conversation mode); settings of the user.
     #[serde(default)]
     pub env: BTreeMap<String, String>,
+    /// Models offered in the conversation mode (#154): Claude Code's `availableModels`, sent to
+    /// the adapter when a session opens (e.g. `gpt-5` through a LiteLLM proxy). Empty: the
+    /// agent's own list. Settings of the user.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub acp_models: Vec<String>,
     /// Hidden in the "Agenci" view (`"disabled": true` in `agents.json`).
     #[serde(default)]
     pub hidden: bool,
@@ -81,6 +86,7 @@ struct AgentEntry {
     acp: Option<Option<AcpDef>>,
     args: Option<Vec<String>>,
     env: Option<BTreeMap<String, String>>,
+    acp_models: Option<Vec<String>>,
     /// Missing = keep the built-in value; `null` = none.
     #[serde(default, deserialize_with = "present")]
     prompt_arg: Option<Option<String>>,
@@ -115,6 +121,14 @@ pub fn is_safe_token(s: &str) -> bool {
 /// quotes (`$`, `` ` ``, `"`, `%`).
 pub fn is_safe_arg(s: &str) -> bool {
     !s.is_empty() && !s.chars().any(|c| c.is_control() || "$`\"%".contains(c))
+}
+
+/// Model names for the conversation mode (`gpt-5`, `openai/gpt-4.1`, `claude-sonnet-4-5[1m]`):
+/// sent as JSON, never through a shell, but kept to one visible word.
+pub fn is_model_name(s: &str) -> bool {
+    !s.is_empty()
+        && s.chars().count() <= 200
+        && !s.chars().any(|c| c.is_control() || c.is_whitespace())
 }
 
 /// Environment variable names: letters, digits and `_`, not starting with a digit.
@@ -170,6 +184,12 @@ impl AgentDef {
         if let Some(bad) = self.args.iter().find(|a| !is_safe_arg(a)) {
             return Err(format!(
                 "Agent {}: nieprawidłowy argument {bad:?} (bez znaków $ ` \" % i znaków sterujących)",
+                self.id
+            ));
+        }
+        if let Some(bad) = self.acp_models.iter().find(|m| !is_model_name(m)) {
+            return Err(format!(
+                "Agent {}: nieprawidłowa nazwa modelu {bad:?} (1–200 znaków, bez spacji i znaków sterujących)",
                 self.id
             ));
         }
@@ -249,6 +269,7 @@ fn apply(entries: Vec<AgentEntry>, into: &mut Vec<AgentDef>, errors: &mut Vec<St
                     },
                     args: e.args.unwrap_or_else(|| base.args.clone()),
                     env: e.env.unwrap_or_else(|| base.env.clone()),
+                    acp_models: e.acp_models.unwrap_or_else(|| base.acp_models.clone()),
                     hidden: e.disabled,
                     prompt_arg: match e.prompt_arg {
                         None => base.prompt_arg.clone(),
@@ -267,6 +288,7 @@ fn apply(entries: Vec<AgentEntry>, into: &mut Vec<AgentDef>, errors: &mut Vec<St
                 acp: e.acp.flatten(),
                 args: e.args.unwrap_or_default(),
                 env: e.env.unwrap_or_default(),
+                acp_models: e.acp_models.unwrap_or_default(),
                 hidden: e.disabled,
                 prompt_arg: e.prompt_arg.flatten(),
             },

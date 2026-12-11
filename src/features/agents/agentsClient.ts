@@ -18,6 +18,8 @@ export interface Agent {
   args?: string[];
   /** Environment of the agent, terminal and conversation mode (settings). */
   env?: Record<string, string>;
+  /** Models offered in the conversation mode, e.g. GPT through LiteLLM (settings, #154). */
+  acpModels?: string[];
   /** Hidden in the Agents view (settings). */
   hidden?: boolean;
   /** Defined by Leverframe (not only in the user's agents.json). */
@@ -34,6 +36,8 @@ export interface AgentSettings {
   env: Record<string, string>;
   /** Conversation-mode program and arguments; null = the built-in ones. */
   acp: string[] | null;
+  /** Models offered in the conversation mode; empty = the agent's own list. */
+  acpModels: string[];
   hidden: boolean;
 }
 

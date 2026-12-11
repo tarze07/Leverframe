@@ -18,7 +18,7 @@ vi.mock("../../workbench/commands", () => ({
 
 import { AgentsView } from "./AgentsView";
 import type { AgentSettings } from "./agentsClient";
-import { joinArgs, parseEnvLines, splitArgs } from "./AgentSettingsForm";
+import { joinArgs, parseEnvLines, parseModels, splitArgs } from "./AgentSettingsForm";
 import { useAgentsStore } from "../../store/agents";
 import { useProfilesStore } from "../../store/profiles";
 
@@ -31,6 +31,7 @@ const agents = [
     docsUrl: "https://x",
     install: [{ platform: "unix", command: "curl -fsSL https://claude.ai/install.sh | bash" }],
     acp: { command: "claude-agent-acp", args: [], install: [{ platform: "any", command: "npm install -g @agentclientprotocol/claude-agent-acp" }] },
+    defaultAcp: ["claude-agent-acp"],
   },
   { id: "agy", name: "Agy", commands: ["agy"], install: [] },
   {
@@ -60,6 +61,7 @@ const savedAgents = (id: string, settings: AgentSettings): unknown => ({
           args: settings.args,
           env: settings.env,
           hidden: settings.hidden,
+          acpModels: settings.acpModels,
           acp: settings.acp ? { command: settings.acp[0], args: settings.acp.slice(1), install: [] } : a.acp,
         }
       : a,
@@ -304,6 +306,7 @@ describe("AgentsView", () => {
     fireEvent.click(within(card).getByLabelText("Ustawienia OpenCode"));
     const form = within(card).getByRole("form", { name: "Ustawienia OpenCode" });
     expect(within(form).getByLabelText("Tryb rozmowy – program i argumenty")).toHaveAttribute("placeholder", "opencode acp (domyślnie)");
+    expect(within(form).queryByLabelText("Tryb rozmowy – modele")).toBeNull();
     fireEvent.change(within(form).getByLabelText("Argumenty w terminalu"), { target: { value: "--model 'anthropic/claude sonnet'" } });
     expect(within(form).getByText("opencode --model 'anthropic/claude sonnet'")).toBeInTheDocument();
     fireEvent.change(within(form).getByLabelText(/Zmienne środowiskowe/), { target: { value: "OPENCODE_CONFIG=/home/me/oc.json\n" } });
@@ -316,6 +319,7 @@ describe("AgentsView", () => {
           args: ["--model", "anthropic/claude sonnet"],
           env: { OPENCODE_CONFIG: "/home/me/oc.json" },
           acp: ["opencode", "acp", "--print-logs"],
+          acpModels: [],
           hidden: false,
         },
       }),
@@ -336,6 +340,35 @@ describe("AgentsView", () => {
     expect(await within(again).findByRole("alert")).toHaveTextContent("nieprawidłowy argument");
   });
 
+  it("saves the models of Claude's conversation mode (#154)", async () => {
+    mockBackend(() => [{ id: "claude", installed: true, command: "claude", version: "2.0.0", acp: true }]);
+    render(<AgentsView />);
+    const card = await screen.findByRole("listitem", { name: "Claude Code" });
+    fireEvent.click(within(card).getByLabelText("Ustawienia Claude Code"));
+    const form = within(card).getByRole("form", { name: "Ustawienia Claude Code" });
+    const field = within(form).getByLabelText("Tryb rozmowy – modele");
+    expect(field).toHaveAccessibleDescription(/GPT przez proxy LiteLLM/);
+    fireEvent.change(field, { target: { value: "sonnet, gpt-5 openai/gpt-4.1,gpt-5" } });
+    fireEvent.click(within(form).getByText("Zapisz"));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("agents_save_settings", {
+        id: "claude",
+        settings: { args: [], env: {}, acp: null, acpModels: ["sonnet", "gpt-5", "openai/gpt-4.1"], hidden: false },
+      }),
+    );
+    await waitFor(() => expect(within(card).queryByRole("form")).toBeNull());
+    fireEvent.click(within(card).getByLabelText("Ustawienia Claude Code"));
+    expect(within(card).getByLabelText("Tryb rozmowy – modele")).toHaveValue("sonnet, gpt-5, openai/gpt-4.1");
+    fireEvent.click(within(card).getByText("Przywróć domyślne"));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenLastCalledWith("agents_save_settings", {
+        id: "claude",
+        settings: { args: [], env: {}, acp: null, acpModels: [], hidden: false },
+      }),
+    );
+    expect(parseModels(" , ")).toEqual([]);
+  });
+
   it("hides an agent and shows it again", async () => {
     mockBackend(() => []);
     render(<AgentsView />);
@@ -347,7 +380,7 @@ describe("AgentsView", () => {
     fireEvent.click(screen.getByText("Ukryci agenci (1)"));
     const hidden = screen.getByRole("list", { name: "Ukryci agenci" });
     fireEvent.click(within(hidden).getByText("Pokaż"));
-    await waitFor(() => expect(invoke).toHaveBeenLastCalledWith("agents_save_settings", { id: "agy", settings: { args: [], env: {}, acp: null, hidden: false } }));
+    await waitFor(() => expect(invoke).toHaveBeenLastCalledWith("agents_save_settings", { id: "agy", settings: { args: [], env: {}, acp: null, acpModels: [], hidden: false } }));
     expect(await within(screen.getByRole("list", { name: "Agenci" })).findByRole("listitem", { name: "Agy" })).toBeInTheDocument();
   });
 

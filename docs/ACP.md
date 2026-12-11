@@ -105,6 +105,10 @@ React UI ──invoke/Channel──▶ Rust: AcpService ──stdio (JSON-RPC)�
   stderr pominięty, limit 8 s), potem `cd`, linia z katalogiem na stderr i `exec` agenta. Wyjście plików startowych
   nie trafia na stdout (strumień ACP); `PWD`, `OLDPWD`, `SHLVL` i zmienne ustawione przez Leverframe zostają; do
   skryptu trafiają tylko nazwy zmiennych, nigdy wartości.
+- **Modele rozmowy** (#154): `acpModels` agenta (ustawienia, `agents.json`) idzie w `_meta` żądań `session/new`,
+  `session/load` i `session/resume` jako `{"claudeCode":{"options":{"settings":{"availableModels":[…]}}}}`.
+  `claude-agent-acp` (od ~0.106) pokazuje te pozycje w opcji `model` – także nieznane Claude Code (`gpt-5` przez
+  LiteLLM, pod własną nazwą) – i przekazuje wybraną do Claude Code (`setModel`). Inni agenci `_meta` ignorują.
 - **Uruchamianie zależne od profilu**, bez PTY (czyste potoki stdin/stdout):
   - lokalnie / PowerShell: bezpośrednio,
   - WSL: `wsl.exe -d <dystrybucja> --cd <katalog> -- <komenda>`,

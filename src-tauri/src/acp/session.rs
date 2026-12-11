@@ -330,6 +330,8 @@ pub struct AcpSession {
     busy: AtomicBool,
     /// The agent's session to continue instead of starting a new one.
     resume: Option<String>,
+    /// `_meta` of the requests that open a session (see [`AcpLaunch::session_meta`]).
+    session_meta: Option<Value>,
 }
 
 impl AcpSession {
@@ -389,6 +391,7 @@ impl AcpSession {
             child: Mutex::new(child),
             busy: AtomicBool::new(false),
             resume,
+            session_meta: launch.session_meta.clone(),
         });
         spawn_exit_watcher(&session);
         let s = session.clone();
@@ -483,7 +486,8 @@ impl AcpSession {
         let cwd = self
             .wait_for_cwd()
             .ok_or("Nie udało się ustalić katalogu roboczego agenta")?;
-        let params = json!({ "sessionId": session_id, "cwd": cwd, "mcpServers": [] });
+        let params =
+            self.with_meta(json!({ "sessionId": session_id, "cwd": cwd, "mcpServers": [] }));
         {
             let mut st = self.shared.state.lock().unwrap();
             st.hide_replay = !show_replay && method == "session/load";
@@ -563,12 +567,20 @@ impl AcpSession {
             .map_err(|e| format!("Nie udało się usunąć rozmowy: {e}"))
     }
 
+    /// The parameters of a request that opens a session, with the launch's `_meta`.
+    fn with_meta(&self, mut params: Value) -> Value {
+        if let Some(meta) = &self.session_meta {
+            params["_meta"] = meta.clone();
+        }
+        params
+    }
+
     /// `session/new`; reports `AuthRequired` when the agent wants a login first.
     fn new_session(&self) {
         let Some(cwd) = self.wait_for_cwd() else {
             return self.fail("Nie udało się ustalić katalogu roboczego agenta");
         };
-        let params = json!({ "cwd": cwd, "mcpServers": [] });
+        let params = self.with_meta(json!({ "cwd": cwd, "mcpServers": [] }));
         match self
             .conn
             .request("session/new", params, Some(HANDSHAKE_TIMEOUT))

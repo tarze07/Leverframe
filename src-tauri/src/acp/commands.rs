@@ -283,12 +283,8 @@ pub async fn acp_start(
     };
     // The agent's variables from its settings: `env` before the program wherever a POSIX script
     // starts it, the process environment for cmd.exe on Windows.
-    let agent_env = request
-        .agent_id
-        .as_deref()
-        .and_then(|id| agents.find(id))
-        .map(|a| a.env)
-        .unwrap_or_default();
+    let agent = request.agent_id.as_deref().and_then(|id| agents.find(id));
+    let agent_env = agent.as_ref().map(|a| a.env.clone()).unwrap_or_default();
     let windows_local = cfg!(windows)
         && !matches!(
             profile.as_ref().map(|p| p.kind),
@@ -305,6 +301,7 @@ pub async fn acp_start(
         cfg!(windows),
     );
     launch.env.extend(process_env);
+    launch.session_meta = session_meta(agent.as_ref().map_or(&[][..], |a| &a.acp_models));
     let fs = match container {
         Some((_, fs)) => fs,
         None => fs_kind(profile.as_ref()),
@@ -484,6 +481,15 @@ pub fn acp_stop(service: State<'_, AcpService>, id: u64) {
     service.stop(id);
 }
 
+/// `_meta` of the requests that open a session: Claude Code's `availableModels` for
+/// `claude-agent-acp` (#154), which offers each listed model in its model picker, also ones
+/// Claude Code does not know (`gpt-5` through a LiteLLM proxy). Other agents ignore it.
+pub fn session_meta(models: &[String]) -> Option<serde_json::Value> {
+    (!models.is_empty()).then(|| {
+        serde_json::json!({ "claudeCode": { "options": { "settings": { "availableModels": models } } } })
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -541,6 +547,17 @@ mod tests {
         assert_eq!(
             fs_kind(Some(&profile("wsl:Debian", ProfileKind::Wsl, &[]))),
             Some(FsKind::Wsl("Debian".into()))
+        );
+    }
+
+    #[test]
+    fn conversation_models_go_to_claude_code_settings() {
+        assert_eq!(session_meta(&[]), None);
+        assert_eq!(
+            session_meta(&["sonnet".into(), "gpt-5".into()]).unwrap(),
+            serde_json::json!({ "claudeCode": { "options": { "settings": {
+                "availableModels": ["sonnet", "gpt-5"]
+            } } } })
         );
     }
 

@@ -4,6 +4,9 @@ Format oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numer
 
 ## [Unreleased]
 
+### Dodane
+- **Własne modele w rozmowie z Claude** ([#154](https://github.com/tarze07/Leverframe/issues/154)): w ustawieniach agenta Claude Code pole *Tryb rozmowy – modele* (np. `sonnet, gpt-5`) – te modele są do wyboru w polu „Model” rozmowy, także spoza Claude, gdy Claude Code działa przez proxy LiteLLM (`ANTHROPIC_BASE_URL`, np. GPT w sieci firmowej). Lista trafia do adaptera `claude-agent-acp` jako `availableModels` przy rozpoczęciu i wznowieniu rozmowy; zapis w `agents.json` (`acpModels`).
+
 ## [0.21.1] – 2026-12-11
 
 ### Poprawione

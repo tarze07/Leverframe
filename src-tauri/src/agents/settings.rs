@@ -21,12 +21,15 @@ pub struct AgentSettings {
     /// Program and arguments of the conversation mode; `None` = the built-in ones.
     #[serde(default)]
     pub acp: Option<Vec<String>>,
+    /// Models offered in the conversation mode (#154); empty = the agent's own list.
+    #[serde(default)]
+    pub acp_models: Vec<String>,
     #[serde(default)]
     pub hidden: bool,
 }
 
 /// The fields of an `agents.json` entry these settings own.
-const OWNED: [&str; 4] = ["args", "env", "acp", "disabled"];
+const OWNED: [&str; 5] = ["args", "env", "acp", "acpModels", "disabled"];
 
 /// `agents.json` with the agent's entry changed to `settings`. Fails (without writing anything)
 /// when the result would not load.
@@ -90,6 +93,15 @@ pub fn apply_settings(
             );
         }
     }
+    let models: Vec<&str> = settings
+        .acp_models
+        .iter()
+        .map(|m| m.trim())
+        .filter(|m| !m.is_empty())
+        .collect();
+    if !models.is_empty() {
+        add.insert("acpModels".into(), json!(models));
+    }
     if settings.hidden {
         add.insert("disabled".into(), Value::Bool(true));
     }
@@ -145,6 +157,7 @@ mod tests {
                 .map(|(k, v)| (k.to_string(), v.to_string()))
                 .collect(),
             acp: acp.map(|a| a.iter().map(|s| s.to_string()).collect()),
+            acp_models: vec![],
             hidden,
         }
     }
@@ -181,6 +194,27 @@ mod tests {
         );
         assert!(text.contains("\"$comment\": \"moje\""));
         assert_eq!(entry(&text, "aider").unwrap()["name"], "Aider");
+
+        // Conversation models (#154): trimmed, empty entries dropped, refused when invalid.
+        let mut with_models = settings(&[], &[], None, false);
+        with_models.acp_models = vec![" sonnet ".into(), "gpt-5".into(), "".into()];
+        let text = apply_settings(Some(&text), "claude", &with_models).unwrap();
+        assert_eq!(
+            entry(&text, "claude").unwrap()["acpModels"],
+            json!(["sonnet", "gpt-5"])
+        );
+        let catalog = load_catalog(BUILTIN_AGENTS_JSON, Some(&text));
+        let claude = catalog.agents.iter().find(|a| a.id == "claude").unwrap();
+        assert_eq!(claude.acp_models, ["sonnet", "gpt-5"]);
+        with_models.acp_models = vec!["gpt 5".into()];
+        assert!(apply_settings(Some(&text), "claude", &with_models)
+            .unwrap_err()
+            .contains("nazwa modelu"));
+        let text = apply_settings(Some(&text), "claude", &settings(&[], &[], None, false)).unwrap();
+        assert!(
+            entry(&text, "claude").is_none(),
+            "no settings left: no entry"
+        );
 
         // Hand-written fields of an entry stay; the settings' own fields are replaced.
         let text = apply_settings(Some(&text), "codex", &settings(&[], &[], None, true)).unwrap();
