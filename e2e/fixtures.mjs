@@ -123,6 +123,14 @@ esac
     ),
   );
   writeFileSync(join(project, "README.md"), "# Sklep\n\nOpis [strony](https://example.com).\n\n![logo](img/logo.png)\n\n## Zadania\n\n- [x] Koszyk\n- [ ] Płatności\n\n| Moduł | Stan |\n|---|---|\n| koszyk | gotowy |\n\n> Uwaga: **ważne**.\n\n```ts\nexport const total = (a: number) => a * 2;\n```\n");
+  // Mermaid diagrams (#148): one with remote pictures and styles (never fetched) and a link, one broken.
+  writeFileSync(
+    join(project, "SCHEMAT.md"),
+    "# Schemat\n\n```mermaid\nflowchart LR\n  A[Koszyk] --> B{Płatność}\n  B -->|tak| C[\"<img src='https://zdalny.invalid/logo.png' width='8'> Zamówienie\"]\n" +
+      "  click A href \"https://example.com/koszyk\"\n  L@{ img: \"https://zdalny.invalid/ksztalt.png\", label: \"Logo\", w: 20, h: 20 }\n" +
+      "  style B fill:url(https://zdalny.invalid/wypelnienie.png)\n```\n\n" +
+      "```mermaid\nsequenceDiagram\n  Klient->>Sklep: zamówienie\n  Sklep-->>Klient: potwierdzenie\n```\n\n```mermaid\nflowchart LR\n  A -->\n```\n",
+  );
   writeFileSync(join(project, "node_modules", "x", "index.js"), "ignored\n");
 
   const claudeLogs = join(home, ".claude", "projects", "-home-me-shop");

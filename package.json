@@ -31,6 +31,7 @@
     "dockview-react": "^8.8.3",
     "dompurify": "^3.4.17",
     "marked": "^18.1.2",
+    "mermaid": "12.3.0",
     "monaco-editor": "^0.57.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

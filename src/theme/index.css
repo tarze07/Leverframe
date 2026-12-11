@@ -264,6 +264,50 @@ body {
   font-style: italic;
 }
 
+/* Mermaid diagrams (#148): fit the width, scroll when wider; the tools show on hover. */
+.lf-markdown .lf-mermaid {
+  position: relative;
+  margin: 0 0 1em;
+  padding: 8px;
+  border: 1px solid var(--lf-border);
+  border-radius: 6px;
+  overflow-x: auto;
+  text-align: center;
+}
+.lf-markdown .lf-mermaid-svg svg {
+  max-width: 100%;
+  height: auto;
+}
+.lf-markdown .lf-mermaid-bar {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+.lf-markdown .lf-mermaid:hover .lf-mermaid-bar,
+.lf-markdown .lf-mermaid-bar:focus-within {
+  opacity: 1;
+}
+.lf-markdown .lf-mermaid-stale {
+  opacity: 0.5;
+}
+.lf-markdown .lf-mermaid-error {
+  margin: 0 0 4px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--lf-danger) 50%, transparent);
+  color: var(--lf-danger);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+.lf-mermaid-zoomed svg {
+  max-width: none;
+  max-height: 100%;
+}
+
 /* Markdown in agent conversations: denser than the file preview. */
 .lf-chat-md {
   font-size: 13px;

@@ -46,6 +46,8 @@ Folder projektu zmienisz w panelu „Pliki”, klikając jego nazwę na górze: 
 
 Pliki Markdown (`.md`) mają trzy widoki, przełączane na pasku: sam tekst, tekst z podglądem obok i sam podgląd. Podgląd pokazuje obrazki z dysku (ścieżki względem pliku) i z internetu; linki do stron otwierają się w przeglądarce, a linki do innych plików – w edytorze.
 
+Bloki ` ```mermaid ` są rysowane jako diagramy (flowchart, sekwencje, klasy, stany, ER, gantt i inne rodzaje Mermaid), w kolorach jasnego lub ciemnego motywu; przy edycji obok podglądu diagram odświeża się po chwili, a do tego czasu widać poprzednią wersję. Błąd składni pokazuje komunikat Mermaid nad kodem bloku. Przyciski przy diagramie (po najechaniu): *Powiększ* (nakładka: kółko myszy przybliża, przeciąganie przesuwa, Esc zamyka), *Kopiuj źródło*, *Kopiuj jako SVG*. Diagramy rysują się też w odpowiedziach agentów w trybie rozmowy (gdy blok jest już kompletny). **Diagramy nie łączą się z internetem**: biblioteka jest w aplikacji (ładowana dopiero przy pierwszym diagramie), bez zdalnych czcionek i ikon, a obrazy z adresów `http(s)` w diagramach są pomijane.
+
 ## Agenci
 
 Panel „Agenci” uruchamia agenta CLI w nowym terminalu wybranego profilu. Folder, w którym startuje, wybierasz nad listą agentów (ikona zegara pokazuje ostatnio używane foldery); ten sam folder jest korzeniem panelu „Pliki”. W profilach WSL można wskazać też folder z dysku dystrybucji (w oknie wyboru: Linux → dystrybucja). Dla profili SSH podaje się katalog na serwerze – osobno dla każdego hosta: wpisany albo wybrany przyciskiem **Wybierz…**, który przegląda foldery serwera przez SSH (w górę, w głąb, ścieżka wpisana ręcznie, ukryte foldery, nowy folder). To samo okno wybiera folder projektu w „Nowy kontener”, gdy Docker jest na serwerze.

@@ -14,6 +14,12 @@ vi.mock("./monacoSetup", () => ({
   },
 }));
 
+const mermaidRender = vi.fn(async (id: string, text: string) => ({
+  svg: `<svg id="${id}" xmlns="http://www.w3.org/2000/svg"><a href="https://example.com/x"><text>${text}</text></a><image href="https://evil.example/i.png"/></svg>`,
+}));
+vi.mock("mermaid", () => ({ default: { initialize: vi.fn(), render: (id: string, text: string) => mermaidRender(id, text) } }));
+vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn(async () => undefined) }));
+
 import { MarkdownPreview } from "./MarkdownPreview";
 
 const SOURCE = `# Leverframe
@@ -74,5 +80,22 @@ describe("MarkdownPreview", () => {
     expect(document.querySelector("[data-testid=markdown-preview] script")).toBeNull();
     expect(document.querySelector("[onerror]")).toBeNull();
     expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
+  });
+
+  it("draws mermaid blocks as diagrams; links in them open outside, and a diagram can be enlarged (#148)", async () => {
+    render(<MarkdownPreview path="/home/me/app/README.md" source={"# Schemat\n\n```mermaid\ngraph TD; A-->B\n```\n"} />);
+    const diagram = await screen.findByRole("img", { name: "Diagram Mermaid" }, { timeout: 3000 });
+    expect(diagram.querySelector("svg")?.textContent).toBe("graph TD; A-->B");
+    expect(diagram.innerHTML).not.toContain("evil");
+    fireEvent.click(diagram.querySelector("text")!);
+    expect(openUrl).toHaveBeenCalledWith("https://example.com/x");
+
+    fireEvent.click(screen.getByRole("button", { name: "Powiększ diagram" }));
+    const zoom = screen.getByRole("dialog", { name: /powiększenie/ });
+    expect(zoom.querySelector("svg")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Przybliż" }));
+    expect(screen.getByLabelText("Skala")).toHaveTextContent("125%");
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 });

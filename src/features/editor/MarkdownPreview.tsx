@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { openFile } from "../../workbench/commands";
 import { codeLanguage, dirName, isExternalLink, renderMarkdown, resolveLocalPath } from "./markdown";
 import { monaco } from "./monacoSetup";
+import { enhanceMermaid } from "./mermaidView";
+import { MermaidZoom } from "./MermaidZoom";
+import { useUiStore } from "../../store/ui";
 
 const IMAGE_MIME: Record<string, string> = {
   png: "image/png",
@@ -55,6 +58,10 @@ export function MarkdownPreview({ source, path }: { source: string; path: string
   const ref = useRef<HTMLDivElement>(null);
   const baseDir = dirName(path);
   const html = useMemo(() => prepare(source, baseDir), [source, baseDir]);
+  const dark = useUiStore((s) => s.resolvedTheme) !== "light";
+  const [zoomed, setZoomed] = useState<string | null>(null);
+  // Each diagram's last drawing: shown while the edited one is drawn again (#148).
+  const diagrams = useRef(new Map<number, string>());
   // Image blobs by path, kept while the preview is open (no re-read on every keystroke).
   const images = useRef(new Map<string, Promise<string | null>>());
 
@@ -87,7 +94,7 @@ export function MarkdownPreview({ source, path }: { source: string; path: string
       });
     });
 
-    root.querySelectorAll<HTMLElement>("pre > code[class*='language-']").forEach((code) => {
+    root.querySelectorAll<HTMLElement>("pre > code[class*='language-']:not(.language-mermaid)").forEach((code) => {
       const lang = codeLanguage(/language-(\S+)/.exec(code.className)?.[1] ?? "");
       if (!monaco.languages.getLanguages().some((l) => l.id === lang)) return;
       void monaco.editor
@@ -97,17 +104,21 @@ export function MarkdownPreview({ source, path }: { source: string; path: string
         .catch(() => undefined);
     });
 
+    const stopDiagrams = enhanceMermaid(root, { dark, onZoom: setZoomed, previous: diagrams.current });
+
     return () => {
       cancelled = true;
+      stopDiagrams();
     };
-  }, [html]);
+  }, [html, dark]);
 
   const onClick = (e: React.MouseEvent) => {
     const link = (e.target as HTMLElement).closest("a");
     if (!link) return;
     // The preview lives inside the app window: no link may navigate it.
     e.preventDefault();
-    const href = link.getAttribute("href") ?? "";
+    // A link in a diagram may be an SVG one (xlink:href).
+    const href = link.getAttribute("href") ?? link.getAttribute("xlink:href") ?? "";
     if (href.startsWith("#")) {
       ref.current?.querySelector(`[id="${CSS.escape(decodeURIComponent(href.slice(1)))}"]`)?.scrollIntoView({ block: "start" });
     } else if (isExternalLink(href)) {
@@ -127,11 +138,14 @@ export function MarkdownPreview({ source, path }: { source: string; path: string
     >
       <article
         ref={ref}
+        // A new theme draws the diagrams again, from the Markdown.
+        key={dark ? "dark" : "light"}
         className="lf-markdown mx-auto max-w-[860px] px-8 py-6"
         onClick={onClick}
         // Sanitized by DOMPurify in renderMarkdown().
         dangerouslySetInnerHTML={{ __html: html }}
       />
+      {zoomed && <MermaidZoom svg={zoomed} onClose={() => setZoomed(null)} />}
     </div>
   );
 }

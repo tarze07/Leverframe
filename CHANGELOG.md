@@ -4,6 +4,9 @@ Format oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numer
 
 ## [Unreleased]
 
+### Dodane
+- **Diagramy Mermaid w podglądzie Markdown** ([#148](https://github.com/tarze07/Leverframe/issues/148)): bloki ` ```mermaid ` są rysowane jako diagramy w motywie aplikacji (jasnym/ciemnym), odświeżane przy edycji bez migotania; błąd składni pokazuje komunikat nad kodem. Przy diagramie: *Powiększ* (nakładka z przybliżaniem i przesuwaniem, Esc zamyka), *Kopiuj źródło*, *Kopiuj jako SVG*. Te same diagramy w odpowiedziach agentów w trybie rozmowy (gdy blok jest kompletny). Bez połączeń z zewnątrz: Mermaid 12.3.0 w paczce aplikacji, ładowany leniwie, `securityLevel: strict`, bez zdalnych czcionek i pakietów ikon; SVG oczyszczany z obrazów, `url()`, `@import` i `@font-face` spoza aplikacji.
+
 ## [0.20.0] – 2026-12-10
 
 ### Dodane
