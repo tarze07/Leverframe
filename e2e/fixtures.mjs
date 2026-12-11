@@ -27,8 +27,12 @@ export function makeHome() {
   }
   copyFileSync(fakeAcpAgent, join(bin, "fake-acp-agent"));
   chmodSync(join(bin, "fake-acp-agent"), 0o755);
-  // It can load its saved sessions (conversations from the history are resumed).
-  writeFileSync(join(bin, "claude-agent-acp"), '#!/bin/sh\nexec "$HOME/bin/fake-acp-agent" --load "$@"\n');
+  // It can load its saved sessions (conversations from the history are resumed). Its "credentials"
+  // (like a LiteLLM token) come only from .bashrc (#151): without them it asks to log in.
+  writeFileSync(
+    join(bin, "claude-agent-acp"),
+    '#!/bin/sh\n[ "$LF_E2E_PROXY_TOKEN" = "e2e-token" ] || exec "$HOME/bin/fake-acp-agent" --load --need-auth "$@"\nexec "$HOME/bin/fake-acp-agent" --load "$@"\n',
+  );
   chmodSync(join(bin, "claude-agent-acp"), 0o755);
   // Fake Docker Sandboxes CLI (#129): one file per sandbox in $HOME/.sbx-fake ("agent status workspace").
   mkdirSync(join(home, "sbx"), { recursive: true });
@@ -108,7 +112,8 @@ esac
   );
   chmodSync(join(home, "sbx", "sbx"), 0o755);
   // PATH only via .bashrc – like nvm – to check that detection uses the login shell's PATH.
-  writeFileSync(join(home, ".bashrc"), 'export PATH="$HOME/bin:$PATH"\n');
+  // The conversation adapter's token too (#151), set only here.
+  writeFileSync(join(home, ".bashrc"), 'export PATH="$HOME/bin:$PATH"\nexport LF_E2E_PROXY_TOKEN=e2e-token\n');
   writeFileSync(join(home, ".profile"), "[ -f ~/.bashrc ] && . ~/.bashrc\n");
 
   writeFileSync(join(project, ".gitignore"), "node_modules/\n");

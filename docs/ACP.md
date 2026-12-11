@@ -100,6 +100,11 @@ React UI ──invoke/Channel──▶ Rust: AcpService ──stdio (JSON-RPC)�
   Pliki: `rpc.rs` (JSON-RPC na strumieniu, wiadomość = linia), `launch.rs` (uruchamianie wg profilu),
   `session.rs` (handshake, prompt, zgody, logowanie, zdarzenia `AcpEvent`), `commands.rs` (komendy Tauri).
   Atrapa agenta do testów: `src-tauri/examples/fake_acp_agent.rs`.
+- **Środowisko agenta** (#151): skrypt `sh` w `launch.rs` (WSL, SSH, kontener, sandbox, lokalny POSIX) przejmuje
+  całe środowisko powłoki logowania (`$SHELL -ilc` → `sh -c 'export -p'` między znacznikami, stdin z `/dev/null`,
+  stderr pominięty, limit 8 s), potem `cd`, linia z katalogiem na stderr i `exec` agenta. Wyjście plików startowych
+  nie trafia na stdout (strumień ACP); `PWD`, `OLDPWD`, `SHLVL` i zmienne ustawione przez Leverframe zostają; do
+  skryptu trafiają tylko nazwy zmiennych, nigdy wartości.
 - **Uruchamianie zależne od profilu**, bez PTY (czyste potoki stdin/stdout):
   - lokalnie / PowerShell: bezpośrednio,
   - WSL: `wsl.exe -d <dystrybucja> --cd <katalog> -- <komenda>`,
