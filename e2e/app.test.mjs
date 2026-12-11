@@ -339,6 +339,31 @@ describe("Leverframe", () => {
     await app.waitFor(`return !${bar}.parentElement.querySelector('[data-testid=markdown-preview]')`);
     // Back from the preview (the editor was hidden): it fills the whole width again.
     await app.waitFor(fits);
+
+    // Mermaid diagrams (#148): drawn in place of their code, a broken one says why; nothing is fetched.
+    const schemaBar = `[...document.querySelectorAll('[aria-label="Pasek edytora"]')].find(b => b.querySelector('span[title$="SCHEMAT.md"]'))`;
+    await app.click('[role=treeitem][aria-label="SCHEMAT.md"] button');
+    await app.waitFor(`return !!${schemaBar}`, 20_000);
+    await app.exec(`${schemaBar}.querySelector('button[aria-label^="Tylko podgląd"]').click()`);
+    const schema = `${schemaBar}.parentElement.querySelector('[data-testid=markdown-preview]')`;
+    const diagrams = `${schema}.querySelectorAll('[role=img][aria-label="Diagram Mermaid"] svg')`;
+    await app.waitFor(`return ${diagrams}.length === 2`, 20_000);
+    const texts = await app.exec(`return [...${diagrams}].map(s => s.textContent)`);
+    for (const word of ["Koszyk", "Płatność", "Zamówienie", "Logo"]) assert.ok(texts[0].includes(word), `${word} in ${texts[0]}`);
+    for (const word of ["zamówienie", "potwierdzenie"]) assert.ok(texts[1].includes(word), `${word} in ${texts[1]}`);
+    assert.doesNotMatch(await app.exec(`return ${schema}.innerHTML`), /zdalny\.invalid/);
+    assert.match(await app.exec(`return ${schema}.querySelector('.lf-mermaid-error').textContent`), /^Błąd diagramu Mermaid: /);
+    assert.ok(await app.exec(`return !!${schema}.querySelector('.lf-mermaid-error + pre code.language-mermaid')`), "the broken block's code stays");
+    assert.equal(await app.exec(`return [...${schema}.querySelectorAll('[data-lf-mermaid] img, [data-lf-mermaid] image')].length`), 0);
+    const outside = `return performance.getEntriesByType('resource').map(e => e.name).filter(n => { try { const u = new URL(n); return /^(https?|wss?):$/.test(u.protocol) && ![location.hostname, 'localhost', 'tauri.localhost', 'ipc.localhost', 'asset.localhost'].includes(u.hostname); } catch { return false; } })`;
+    assert.deepEqual(await app.exec(outside), [], "no request leaves the app");
+    // Enlarged over the window; Esc closes it.
+    await app.exec(`${schema}.querySelector('button[aria-label="Powiększ diagram"]').click()`);
+    await app.waitFor("return !!document.querySelector('[data-testid=mermaid-zoom] svg')");
+    await app.keys([{ type: "keyDown", value: KEY.escape }, { type: "keyUp", value: KEY.escape }]);
+    await app.waitFor("return !document.querySelector('[data-testid=mermaid-zoom]')");
+    await app.exec(`[...document.querySelectorAll('.dv-tab')].find(t => t.textContent.trim() === 'SCHEMAT.md').querySelector('.dv-default-tab-action').click()`);
+    await app.waitFor(`return !${schemaBar}`);
   });
 
   it("moves the terminal panel beside the editor and maximizes it; the shell keeps running", async () => {
