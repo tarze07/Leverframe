@@ -20,6 +20,9 @@ interface AgentsStore {
   /** Directory on the host for each SSH profile. */
   remoteDirs: Record<string, string>;
   detection: Record<string, DetectState>;
+  /** Model chosen on an agent's card for its next terminal (#154); missing = the agent's default. */
+  chosenModels: Record<string, string>;
+  chooseModel: (agentId: string, model: string | null) => void;
   load: () => Promise<void>;
   setProfile: (profileId: string | null) => void;
   /**
@@ -49,6 +52,14 @@ export const useAgentsStore = create<AgentsStore>()((set, get) => ({
   recentDirs: [],
   remoteDirs: {},
   detection: {},
+  chosenModels: {},
+  chooseModel: (agentId, model) =>
+    set((s) => {
+      const chosenModels = { ...s.chosenModels };
+      if (model) chosenModels[agentId] = model;
+      else delete chosenModels[agentId];
+      return { chosenModels };
+    }),
   load: async () => {
     if (get().loaded || !isTauri()) return;
     set({ loaded: true });

@@ -7,6 +7,8 @@ export interface PtySpawnRequest {
   agentId?: string;
   /** The agent's first prompt, given as its `promptArg` (a task). */
   agentPrompt?: string;
+  /** The model the agent starts with, given with its `modelArg` (#154). */
+  agentModel?: string;
   /** Program to run; omitted = default shell (PowerShell on Windows, login $SHELL elsewhere). */
   program?: string;
   args?: string[];

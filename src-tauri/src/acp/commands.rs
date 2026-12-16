@@ -301,7 +301,7 @@ pub async fn acp_start(
         cfg!(windows),
     );
     launch.env.extend(process_env);
-    launch.session_meta = session_meta(agent.as_ref().map_or(&[][..], |a| &a.acp_models));
+    launch.session_meta = session_meta(agent.as_ref().map_or(&[][..], |a| &a.models));
     let fs = match container {
         Some((_, fs)) => fs,
         None => fs_kind(profile.as_ref()),

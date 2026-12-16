@@ -1255,7 +1255,7 @@ describe("Leverframe", () => {
     }
   });
 
-  it("offers the models from the agent's settings in a new conversation, e.g. GPT through LiteLLM (#154)", async () => {
+  it("offers the models from the agent's settings in a terminal and a new conversation, e.g. GPT through LiteLLM (#154)", async () => {
     const chat = "[data-testid=agent-chat]";
     const card = 'li[aria-label="Claude Code"]';
     const setField = (label, value) =>
@@ -1265,10 +1265,21 @@ describe("Leverframe", () => {
     await showView("Agenci");
     await app.exec(`document.querySelector('${card} [aria-label="Ustawienia Claude Code"]').click()`);
     await app.waitFor(`return !!document.querySelector('${card} form')`);
-    await setField("Tryb rozmowy – modele", "sonnet, gpt-5");
+    await setField("Modele do wyboru", "sonnet, gpt-5");
     await app.click(`${card} form button`, "Zapisz");
     await app.waitFor(`return !document.querySelector('${card} form')`);
     await app.waitFor(`return document.querySelector('${card}')?.textContent.includes('tryb rozmowy dostępny')`, 20_000);
+
+    // Terminal: the model chosen next to the button goes after `--model`.
+    const args = join(env.home, "claude-args.txt");
+    rmSync(args, { force: true });
+    await app.exec(
+      `const s = document.querySelector('${card} select[aria-label="Model Claude Code w terminalu"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'gpt-5'); s.dispatchEvent(new Event('change', { bubbles: true }))`,
+    );
+    await app.click(`${card} button`, "Terminal");
+    for (let i = 0; i < 150 && !existsSync(args); i++) await sleep(100);
+    assert.equal(readFileSync(args, "utf8"), "--model\ngpt-5\n");
+    rmSync(args, { force: true });
 
     await app.click(`${card} button`, "Rozmowa");
     // A new tab: the last conversation panel.

@@ -33,6 +33,8 @@ export interface TerminalPanelParams {
   agentId?: string;
   /** The agent's first prompt (a task, #107). */
   agentPrompt?: string;
+  /** The model the agent starts with (#154), given with its `modelArg`. */
+  agentModel?: string;
   /** Command typed once the shell is ready (resume a session, re-run a command). */
   initialCommand?: string;
   /** Press Enter after `initialCommand` (default false: the user reviews and runs it). */
@@ -192,6 +194,7 @@ function XtermTerminal({ api, params }: IDockviewPanelProps<TerminalPanelParams>
       profileId: params?.profileId,
       agentId: params?.agentId,
       agentPrompt: params?.agentPrompt,
+      agentModel: params?.agentModel,
       program,
       args: params?.args,
       cwd: params?.cwd,

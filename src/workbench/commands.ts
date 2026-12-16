@@ -67,17 +67,18 @@ export function openProfile(profileId?: string, options: Omit<OpenTerminalOption
 /** Opens a terminal in a profile (default when omitted) and starts an agent in it. */
 export function openAgent(
   agentId: string,
-  options: { profileId?: string | null; cwd?: string | null; split?: "right" | "below"; prompt?: string } = {},
+  options: { profileId?: string | null; cwd?: string | null; split?: "right" | "below"; prompt?: string; model?: string | null } = {},
 ) {
   const profileId = options.profileId ?? undefined;
   const agent = useAgentsStore.getState().agentById(agentId);
   const profile = useProfilesStore.getState().byId(profileId ?? useProfilesStore.getState().defaultProfileId);
   const id = openTerminal({
     split: options.split,
-    params: { profileId, agentId, cwd: options.cwd ?? undefined, agentPrompt: options.prompt },
+    params: { profileId, agentId, cwd: options.cwd ?? undefined, agentPrompt: options.prompt, agentModel: options.model ?? undefined },
   });
   if (id && agent) {
-    dockRegistry.get("panel")?.getPanel(id)?.api.setTitle(profile ? `${agent.name} · ${profile.name}` : agent.name);
+    const name = options.model ? `${agent.name} (${options.model})` : agent.name;
+    dockRegistry.get("panel")?.getPanel(id)?.api.setTitle(profile ? `${name} · ${profile.name}` : name);
   }
   return id;
 }
