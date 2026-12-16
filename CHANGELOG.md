@@ -4,6 +4,8 @@ Format oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numer
 
 ## [Unreleased]
 
+## [0.22.0] – 2026-12-16
+
 ### Dodane
 - **Wybór modelu agenta z własnej listy** ([#154](https://github.com/tarze07/Leverframe/issues/154)): w ustawieniach agenta pole *Modele do wyboru* (np. `sonnet, gpt-5`), także modele spoza dostawcy agenta, gdy działa przez proxy LiteLLM (`ANTHROPIC_BASE_URL`, np. GPT w sieci firmowej). W terminalu: lista przy przycisku „Terminal” na karcie agenta, wybrany model trafia do komendy (`claude --model gpt-5`; Claude Code, Codex, Gemini CLI, OpenCode). W rozmowie z Claude: pole „Model” – lista trafia do adaptera `claude-agent-acp` jako `availableModels` przy rozpoczęciu i wznowieniu rozmowy. Zapis w `agents.json` (`models`; dla własnych agentów opcja `modelArg`).
 
@@ -298,6 +300,7 @@ Pierwsza wersja testowa (alfa). Obejmuje etapy 0–2 [planu projektu](https://gi
 - Panele „Agenci”, „Sesje” i „Pliki” są jeszcze puste (etapy 3–6).
 - Brak automatycznych aktualizacji.
 
+[0.22.0]: https://github.com/tarze07/Leverframe/releases/tag/v0.22.0
 [0.21.1]: https://github.com/tarze07/Leverframe/releases/tag/v0.21.1
 [0.21.0]: https://github.com/tarze07/Leverframe/releases/tag/v0.21.0
 [0.20.0]: https://github.com/tarze07/Leverframe/releases/tag/v0.20.0
