@@ -72,6 +72,9 @@ pub struct PtySpawnRequest {
     /// With `agent_id`: the agent's first prompt (a task, #107), given as its `promptArg`.
     #[serde(default)]
     pub agent_prompt: Option<String>,
+    /// With `agent_id`: the model chosen at the start (#154), given with its `modelArg`.
+    #[serde(default)]
+    pub agent_model: Option<String>,
     #[serde(default)]
     pub env: Vec<(String, String)>,
     pub cols: u16,
@@ -250,12 +253,19 @@ pub fn resolve_request(
         Some(a) => {
             let command = agents.command_for(&a, profile.as_ref().map(|p| p.id.as_str()));
             let shell = crate::agents::shell_of(profile.as_ref());
-            let args = match &request.agent_prompt {
-                Some(prompt) => {
-                    crate::agents::args_with_prompt(&a.args, a.prompt_arg.as_deref(), prompt, shell)
+            let base = match request.agent_model.as_deref().map(str::trim) {
+                Some(model) if !model.is_empty() => {
+                    crate::agents::args_with_model(&a.args, a.model_arg.as_deref(), model)
                         .map_err(|e| format!("{}: {e}", a.name))?
                 }
-                None => a.args.clone(),
+                _ => a.args.clone(),
+            };
+            let args = match &request.agent_prompt {
+                Some(prompt) => {
+                    crate::agents::args_with_prompt(&base, a.prompt_arg.as_deref(), prompt, shell)
+                        .map_err(|e| format!("{}: {e}", a.name))?
+                }
+                None => base,
             };
             Some(crate::agents::typed_command(&command, &args, &a.env, shell))
         }
@@ -535,6 +545,51 @@ mod tests {
             Some("OPENCODE_CONFIG='/home/me/my oc.json' opencode -m openai/gpt-5")
         );
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_model_chosen_at_the_start_is_typed_with_its_option() {
+        // #154: after the user's arguments, before a first prompt.
+        let r = resolve_request(
+            PtySpawnRequest {
+                profile_id: Some("local:zsh".into()),
+                agent_id: Some("claude".into()),
+                agent_model: Some(" gpt-5 ".into()),
+                agent_prompt: Some("Napraw testy".into()),
+                ..request()
+            },
+            &service(),
+            &agents(),
+        )
+        .unwrap();
+        assert_eq!(
+            r.agent_command.as_deref(),
+            Some("claude --model gpt-5 'Napraw testy'")
+        );
+        // No model: the command as before; an agent without a model option refuses one.
+        let r = resolve_request(
+            PtySpawnRequest {
+                agent_id: Some("claude".into()),
+                agent_model: Some(String::new()),
+                ..request()
+            },
+            &service(),
+            &agents(),
+        )
+        .unwrap();
+        assert_eq!(r.agent_command.as_deref(), Some("claude"));
+        let err = resolve_request(
+            PtySpawnRequest {
+                agent_id: Some("agy".into()),
+                agent_model: Some("gpt-5".into()),
+                ..request()
+            },
+            &service(),
+            &agents(),
+        )
+        .err()
+        .unwrap();
+        assert!(err.contains("nie pozwala wybrać modelu"), "{err}");
     }
 
     #[test]

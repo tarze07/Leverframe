@@ -4,6 +4,9 @@ Format oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), numer
 
 ## [Unreleased]
 
+### Dodane
+- **Wybór modelu agenta z własnej listy** ([#154](https://github.com/tarze07/Leverframe/issues/154)): w ustawieniach agenta pole *Modele do wyboru* (np. `sonnet, gpt-5`), także modele spoza dostawcy agenta, gdy działa przez proxy LiteLLM (`ANTHROPIC_BASE_URL`, np. GPT w sieci firmowej). W terminalu: lista przy przycisku „Terminal” na karcie agenta, wybrany model trafia do komendy (`claude --model gpt-5`; Claude Code, Codex, Gemini CLI, OpenCode). W rozmowie z Claude: pole „Model” – lista trafia do adaptera `claude-agent-acp` jako `availableModels` przy rozpoczęciu i wznowieniu rozmowy. Zapis w `agents.json` (`models`; dla własnych agentów opcja `modelArg`).
+
 ## [0.21.1] – 2026-12-11
 
 ### Poprawione

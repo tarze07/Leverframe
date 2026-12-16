@@ -26,6 +26,9 @@
 //! `--protocol N` (answers `initialize` with version N), `--load` (`session/load`: replays a
 //! saved session – `stara-1`, `stara-2` or one this agent started, `fake-…`), `--resume` (`session/resume`), `--sessions` (`session/list` and
 //! `session/delete` of the saved sessions `stara-1` and `stara-2`).
+//!
+//! `_meta.claudeCode.options.settings.availableModels` of `session/new` / `load` / `resume`
+//! replaces the model choices with "Domyślny" and those models (like `claude-agent-acp`).
 
 use std::io::{BufRead, Write};
 
@@ -49,15 +52,25 @@ struct Agent {
     sessions: bool,
     /// Saved sessions: id, title.
     saved: Vec<(String, String)>,
+    /// Models from `_meta.claudeCode.options.settings.availableModels` of the request that
+    /// opened the session (like `claude-agent-acp`, #154): offered after "Domyślny".
+    models: Vec<String>,
 }
 
 impl Agent {
     fn config_options(&self) -> Value {
+        let models = if self.models.is_empty() {
+            json!([{ "value": "fast", "name": "Szybki" }, { "value": "smart", "name": "Dokładny" }])
+        } else {
+            std::iter::once(json!({ "value": "fast", "name": "Domyślny" }))
+                .chain(self.models.iter().map(|m| json!({ "value": m, "name": m })))
+                .collect()
+        };
         json!([
             {
                 "id": "model", "name": "Model", "category": "model", "type": "select",
                 "currentValue": self.model,
-                "options": [{ "value": "fast", "name": "Szybki" }, { "value": "smart", "name": "Dokładny" }]
+                "options": models
             },
             { "id": "web", "name": "Dostęp do sieci", "type": "boolean", "currentValue": self.web }
         ])
@@ -599,11 +612,20 @@ fn main() {
             ("stara-1".into(), "Wczorajsza rozmowa".into()),
             ("stara-2".into(), "Starsza rozmowa".into()),
         ],
+        models: vec![],
     };
     eprintln!("fake agent: start");
     while let Some(msg) = agent.read() {
         let id = msg.get("id").cloned().unwrap_or(Value::Null);
         let params = msg.get("params").cloned().unwrap_or(Value::Null);
+        if let Some(models) =
+            params["_meta"]["claudeCode"]["options"]["settings"]["availableModels"].as_array()
+        {
+            agent.models = models
+                .iter()
+                .filter_map(|m| m.as_str().map(String::from))
+                .collect();
+        }
         match msg.get("method").and_then(Value::as_str) {
             Some("initialize") => {
                 agent.client_fs = params["clientCapabilities"]["fs"]["readTextFile"] == true;
@@ -695,7 +717,9 @@ fn main() {
                         agent.chunk(&sid, "user_message_chunk", "Napraw testy");
                         agent.chunk(&sid, "agent_message_chunk", "Naprawiłem testy w sklepie.");
                     }
-                    agent.respond(&id, json!({ "modes": null }));
+                    // With models from `_meta` the picker comes back (as from the adapter).
+                    let options = (!agent.models.is_empty()).then(|| agent.config_options());
+                    agent.respond(&id, json!({ "modes": null, "configOptions": options }));
                     agent.update(
                         &sid,
                         json!({ "sessionUpdate": "available_commands_update", "availableCommands": [

@@ -217,6 +217,7 @@ export function AgentsView() {
                 profileId: effectiveProfileId,
                 cwd: profile?.kind === "ssh" ? null : projectDir,
                 split,
+                model: modelFor(a),
               })
             }
             // On SSH the backend uses the profile's directory on the server instead.
@@ -354,6 +355,15 @@ function RemoteDirField({ profileId, host }: { profileId: string; host: string }
   );
 }
 
+/** The model chosen for an agent's terminal, if it is still on its list. */
+function modelOf(agent: Agent, chosen: Record<string, string>): string | undefined {
+  const model = chosen[agent.id];
+  return model && agent.modelArg && agent.models?.includes(model) ? model : undefined;
+}
+
+/** The model chosen on the agent's card now (for the launch). */
+const modelFor = (agent: Agent) => modelOf(agent, useAgentsStore.getState().chosenModels);
+
 function AgentCard(props: {
   agent: Agent;
   status?: AgentStatus;
@@ -364,6 +374,9 @@ function AgentCard(props: {
   onChat: () => void;
 }) {
   const { agent, status } = props;
+  const chosen = useAgentsStore((s) => modelOf(agent, s.chosenModels));
+  const chooseModel = useAgentsStore((s) => s.chooseModel);
+  const models = agent.modelArg ? (agent.models ?? []) : [];
   const [showInstall, setShowInstall] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const installed = status?.installed ?? false;
@@ -441,6 +454,22 @@ function AgentCard(props: {
         >
           <span className="codicon codicon-split-horizontal" aria-hidden />
         </button>
+        {models.length > 0 && (
+          <select
+            aria-label={`Model ${agent.name} w terminalu`}
+            title={`Model przy uruchomieniu w terminalu (${agent.modelArg} …); listę zmienisz w ustawieniach agenta`}
+            value={chosen ?? ""}
+            onChange={(e) => chooseModel(agent.id, e.target.value || null)}
+            className="max-w-[10rem] rounded border border-lf-border bg-lf-bg px-1 py-0.5 text-[11px] text-lf-fg"
+          >
+            <option value="">model domyślny</option>
+            {models.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </select>
+        )}
         {acp && (
           <button
             type="button"

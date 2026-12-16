@@ -105,6 +105,22 @@ pub fn prompt_word(prompt: &str, shell: Shell) -> String {
     }
 }
 
+/// The agent's arguments with a model chosen at the start (#154): `model_arg` and the model
+/// after the user's arguments (`claude --model gpt-5`).
+pub fn args_with_model(
+    args: &[String],
+    model_arg: Option<&str>,
+    model: &str,
+) -> Result<Vec<String>, String> {
+    let flag = model_arg.ok_or("Ten agent nie pozwala wybrać modelu przy starcie w terminalu")?;
+    if !super::model::is_model_name(model) {
+        return Err(format!("Nieprawidłowa nazwa modelu {model:?}"));
+    }
+    let mut out = args.to_vec();
+    out.extend([flag.to_string(), model.to_string()]);
+    Ok(out)
+}
+
 /// The agent's arguments with a first prompt (`prompt_arg`: `""` – last argument, or a flag
 /// before it).
 pub fn args_with_prompt(
@@ -147,6 +163,24 @@ mod tests {
             container: None,
             sandbox: None,
             source: ProfileSource::Detected,
+        }
+    }
+
+    #[test]
+    fn a_chosen_model_follows_the_users_arguments() {
+        let args = vec!["--verbose".to_string()];
+        assert_eq!(
+            args_with_model(&args, Some("--model"), "openai/gpt-5").unwrap(),
+            ["--verbose", "--model", "openai/gpt-5"]
+        );
+        assert!(args_with_model(&args, None, "gpt-5")
+            .unwrap_err()
+            .contains("nie pozwala wybrać modelu"));
+        for bad in ["", "gpt 5", "-x", "$(id)", "a\"b"] {
+            assert!(
+                args_with_model(&args, Some("--model"), bad).is_err(),
+                "{bad}"
+            );
         }
     }
 

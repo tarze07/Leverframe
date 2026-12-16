@@ -36,6 +36,21 @@ export function joinArgs(words: string[]): string {
   return words.map((w) => (w === "" || /[\s'"]/.test(w) ? (w.includes("'") ? `"${w}"` : `'${w}'`) : w)).join(" ");
 }
 
+/** Model names separated by commas or spaces. */
+export function parseModels(text: string): string[] {
+  return [...new Set(text.split(/[\s,]+/).filter(Boolean))];
+}
+
+/** Whether the conversation mode is Claude's adapter, which takes a model list (#154). */
+export function takesModels(agent: Agent): boolean {
+  return [agent.acp?.command, agent.defaultAcp?.[0]].some((c) => c === "claude-agent-acp");
+}
+
+/** Whether a model list means anything for the agent: in a terminal or in a conversation. */
+export function choosesModels(agent: Agent): boolean {
+  return !!agent.modelArg || takesModels(agent);
+}
+
 /** `NAME=value` lines; lines without `=` give an empty value (the backend refuses bad names). */
 export function parseEnvLines(text: string): Record<string, string> {
   const env: Record<string, string> = {};
@@ -57,6 +72,7 @@ export function currentSettings(agent: Agent): AgentSettings {
     args: agent.args ?? [],
     env: agent.env ?? {},
     acp: acpLine && !sameWords(acpLine, agent.defaultAcp) ? acpLine : null,
+    models: agent.models ?? [],
     hidden: agent.hidden ?? false,
   };
 }
@@ -64,7 +80,7 @@ export function currentSettings(agent: Agent): AgentSettings {
 /** Whether the agent differs from what Leverframe defines. */
 export function isCustomized(agent: Agent): boolean {
   const s = currentSettings(agent);
-  return s.args.length > 0 || Object.keys(s.env).length > 0 || s.acp !== null || s.hidden;
+  return s.args.length > 0 || Object.keys(s.env).length > 0 || s.acp !== null || s.models.length > 0 || s.hidden;
 }
 
 /**
@@ -75,7 +91,7 @@ export function AgentSettingsForm({ agent, onDone }: { agent: Agent; onDone: (sa
   const saveSettings = useAgentsStore((s) => s.saveSettings);
   const configPath = useAgentsStore((s) => s.configPath);
   const start = currentSettings(agent);
-  const ids = { args: useId(), env: useId(), acp: useId() };
+  const ids = { args: useId(), env: useId(), acp: useId(), models: useId(), modelsHint: useId() };
   const [args, setArgs] = useState(joinArgs(start.args));
   const [env, setEnv] = useState(
     Object.entries(start.env)
@@ -83,6 +99,7 @@ export function AgentSettingsForm({ agent, onDone }: { agent: Agent; onDone: (sa
       .join("\n"),
   );
   const [acp, setAcp] = useState(start.acp ? joinArgs(start.acp) : "");
+  const [models, setModels] = useState(start.models.join(", "));
   const [hidden, setHidden] = useState(start.hidden);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -111,7 +128,13 @@ export function AgentSettingsForm({ agent, onDone }: { agent: Agent; onDone: (sa
       onSubmit={(e) => {
         e.preventDefault();
         const acpWords = splitArgs(acp);
-        void save({ args: typedArgs, env: parseEnvLines(env), acp: acpWords.length > 0 ? acpWords : null, hidden });
+        void save({
+          args: typedArgs,
+          env: parseEnvLines(env),
+          acp: acpWords.length > 0 ? acpWords : null,
+          models: choosesModels(agent) ? parseModels(models) : start.models,
+          hidden,
+        });
       }}
     >
       <label htmlFor={ids.args} className={label}>
@@ -153,6 +176,33 @@ export function AgentSettingsForm({ agent, onDone }: { agent: Agent; onDone: (sa
         </>
       )}
 
+      {choosesModels(agent) && (
+        <>
+          <label htmlFor={ids.models} className={label}>
+            Modele do wyboru
+          </label>
+          <input
+            id={ids.models}
+            value={models}
+            onChange={(e) => setModels(e.target.value)}
+            spellCheck={false}
+            aria-describedby={ids.modelsHint}
+            placeholder={agent.id === "opencode" ? "np. anthropic/claude-sonnet-4-5, openai/gpt-5" : "np. sonnet, opus, gpt-5"}
+            className={fieldClass}
+          />
+          <span id={ids.modelsHint} className="text-lf-subtle">
+            Po przecinku – także spoza dostawcy agenta, np. GPT przez proxy LiteLLM (<code className="font-mono">ANTHROPIC_BASE_URL</code>).{" "}
+            {agent.modelArg && (
+              <>
+                Lista przy przycisku „Terminal” (<code className="font-mono">{agent.modelArg} model</code>).{" "}
+              </>
+            )}
+            {takesModels(agent) && <>W rozmowie: pole „Model” (zastępuje <code className="font-mono">availableModels</code> z ustawień Claude Code). </>}
+            Puste: bez wyboru – model domyślny agenta.
+          </span>
+        </>
+      )}
+
       <label className="mt-1 flex items-center gap-2 text-lf-fg">
         <input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} />
         Ukryj w panelu „Agenci”
@@ -172,7 +222,7 @@ export function AgentSettingsForm({ agent, onDone }: { agent: Agent; onDone: (sa
             type="button"
             disabled={saving}
             title="Usuwa ustawienia tego agenta z agents.json"
-            onClick={() => void save({ args: [], env: {}, acp: null, hidden: false })}
+            onClick={() => void save({ args: [], env: {}, acp: null, models: [], hidden: false })}
             className="rounded border border-lf-border px-2 py-0.5 text-lf-fg hover:bg-lf-hover disabled:opacity-50"
           >
             Przywróć domyślne

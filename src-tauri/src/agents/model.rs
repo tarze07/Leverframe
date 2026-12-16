@@ -52,6 +52,14 @@ pub struct AgentDef {
     /// Environment of the agent (terminal and conversation mode); settings of the user.
     #[serde(default)]
     pub env: BTreeMap<String, String>,
+    /// Models to choose from (#154), settings of the user: in a terminal given with
+    /// `model_arg` (`claude --model gpt-5`), in the conversation mode as Claude Code's
+    /// `availableModels` (e.g. `gpt-5` through a LiteLLM proxy). Empty: the agent's own choice.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub models: Vec<String>,
+    /// The option that picks a model in a terminal (`--model`); `None`: no model choice there.
+    #[serde(default)]
+    pub model_arg: Option<String>,
     /// Hidden in the "Agenci" view (`"disabled": true` in `agents.json`).
     #[serde(default)]
     pub hidden: bool,
@@ -81,6 +89,10 @@ struct AgentEntry {
     acp: Option<Option<AcpDef>>,
     args: Option<Vec<String>>,
     env: Option<BTreeMap<String, String>>,
+    models: Option<Vec<String>>,
+    /// Missing = keep the built-in value; `null` = none.
+    #[serde(default, deserialize_with = "present")]
+    model_arg: Option<Option<String>>,
     /// Missing = keep the built-in value; `null` = none.
     #[serde(default, deserialize_with = "present")]
     prompt_arg: Option<Option<String>>,
@@ -115,6 +127,15 @@ pub fn is_safe_token(s: &str) -> bool {
 /// quotes (`$`, `` ` ``, `"`, `%`).
 pub fn is_safe_arg(s: &str) -> bool {
     !s.is_empty() && !s.chars().any(|c| c.is_control() || "$`\"%".contains(c))
+}
+
+/// Model names (`gpt-5`, `openai/gpt-4.1`, `claude-sonnet-4-5[1m]`): one word, typed into
+/// shells (quoted) after the model option and sent as JSON to the conversation adapter.
+pub fn is_model_name(s: &str) -> bool {
+    s.chars().count() <= 200
+        && !s.starts_with('-')
+        && is_safe_arg(s)
+        && !s.chars().any(char::is_whitespace)
 }
 
 /// Environment variable names: letters, digits and `_`, not starting with a digit.
@@ -170,6 +191,20 @@ impl AgentDef {
         if let Some(bad) = self.args.iter().find(|a| !is_safe_arg(a)) {
             return Err(format!(
                 "Agent {}: nieprawidłowy argument {bad:?} (bez znaków $ ` \" % i znaków sterujących)",
+                self.id
+            ));
+        }
+        if let Some(flag) = &self.model_arg {
+            if !flag.starts_with('-') || !is_safe_token(flag) {
+                return Err(format!(
+                    "Agent {}: nieprawidłowy modelArg {flag:?}",
+                    self.id
+                ));
+            }
+        }
+        if let Some(bad) = self.models.iter().find(|m| !is_model_name(m)) {
+            return Err(format!(
+                "Agent {}: nieprawidłowa nazwa modelu {bad:?} (1–200 znaków, bez spacji, znaków $ ` \" % i sterujących, nie od -)",
                 self.id
             ));
         }
@@ -249,6 +284,11 @@ fn apply(entries: Vec<AgentEntry>, into: &mut Vec<AgentDef>, errors: &mut Vec<St
                     },
                     args: e.args.unwrap_or_else(|| base.args.clone()),
                     env: e.env.unwrap_or_else(|| base.env.clone()),
+                    models: e.models.unwrap_or_else(|| base.models.clone()),
+                    model_arg: match e.model_arg {
+                        None => base.model_arg.clone(),
+                        Some(m) => m,
+                    },
                     hidden: e.disabled,
                     prompt_arg: match e.prompt_arg {
                         None => base.prompt_arg.clone(),
@@ -267,6 +307,8 @@ fn apply(entries: Vec<AgentEntry>, into: &mut Vec<AgentDef>, errors: &mut Vec<St
                 acp: e.acp.flatten(),
                 args: e.args.unwrap_or_default(),
                 env: e.env.unwrap_or_default(),
+                models: e.models.unwrap_or_default(),
+                model_arg: e.model_arg.flatten(),
                 hidden: e.disabled,
                 prompt_arg: e.prompt_arg.flatten(),
             },

@@ -1254,6 +1254,45 @@ describe("Leverframe", () => {
       rmSync(join(env.home, "claude-args.txt"), { force: true });
     }
   });
+
+  it("offers the models from the agent's settings in a terminal and a new conversation, e.g. GPT through LiteLLM (#154)", async () => {
+    const chat = "[data-testid=agent-chat]";
+    const card = 'li[aria-label="Claude Code"]';
+    const setField = (label, value) =>
+      app.exec(
+        `const f = [...document.querySelectorAll('${card} form input')].find(i => i.labels[0]?.textContent === ${JSON.stringify(label)}); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(f, ${JSON.stringify(value)}); f.dispatchEvent(new Event('input', { bubbles: true }))`,
+      );
+    await showView("Agenci");
+    await app.exec(`document.querySelector('${card} [aria-label="Ustawienia Claude Code"]').click()`);
+    await app.waitFor(`return !!document.querySelector('${card} form')`);
+    await setField("Modele do wyboru", "sonnet, gpt-5");
+    await app.click(`${card} form button`, "Zapisz");
+    await app.waitFor(`return !document.querySelector('${card} form')`);
+    await app.waitFor(`return document.querySelector('${card}')?.textContent.includes('tryb rozmowy dostępny')`, 20_000);
+
+    // Terminal: the model chosen next to the button goes after `--model`.
+    const args = join(env.home, "claude-args.txt");
+    rmSync(args, { force: true });
+    await app.exec(
+      `const s = document.querySelector('${card} select[aria-label="Model Claude Code w terminalu"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'gpt-5'); s.dispatchEvent(new Event('change', { bubbles: true }))`,
+    );
+    await app.click(`${card} button`, "Terminal");
+    for (let i = 0; i < 150 && !existsSync(args); i++) await sleep(100);
+    assert.equal(readFileSync(args, "utf8"), "--model\ngpt-5\n");
+    rmSync(args, { force: true });
+
+    await app.click(`${card} button`, "Rozmowa");
+    // A new tab: the last conversation panel.
+    const model = `[...document.querySelectorAll('${chat} select[aria-label="Model"]')].at(-1)`;
+    await app.waitFor(`return ${model} && [...${model}.options].map(o => o.value).join('|') === 'fast|sonnet|gpt-5'`, 30_000);
+    await app.exec(`const s = ${model}; s.value = 'gpt-5'; s.dispatchEvent(new Event('change', { bubbles: true }))`);
+    await app.waitFor(`return ${model}.value === 'gpt-5'`);
+
+    // Back to the defaults for the other tests.
+    await app.exec(`document.querySelector('${card} [aria-label="Ustawienia Claude Code"]').click()`);
+    await app.click(`${card} form button`, "Przywróć domyślne");
+    await app.waitFor(`return !document.querySelector('${card} form')`);
+  });
 });
 
 /** Waits until settings.json has the value (the app saved it). */

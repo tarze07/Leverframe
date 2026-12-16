@@ -467,6 +467,47 @@ fn stopping_ends_the_process_quietly() {
 }
 
 #[test]
+fn conversation_models_reach_the_agent_with_the_session() {
+    // #154: the agent's models go in `_meta` of `session/new` and `session/load`.
+    for resume in [None, Some("stara-1")] {
+        let dir = temp_dir("models");
+        let command = vec![fake_agent().to_string_lossy().into_owned(), "--load".into()];
+        let mut launch = launch_for(None, &command, Some(&dir), None, cfg!(windows));
+        launch.session_meta =
+            super::commands::session_meta(&["sonnet".into(), "openai/gpt-5".into()]);
+        let events = Arc::new(Collector::default());
+        let session = AcpSession::start(
+            &launch,
+            events.clone(),
+            None,
+            Arc::new(PtyManager::new()),
+            resume.map(String::from),
+        )
+        .unwrap();
+        match events.wait("session ready", |e| {
+            matches!(e, AcpEvent::SessionReady { .. })
+        }) {
+            AcpEvent::SessionReady { config_options, .. } => {
+                let options = config_options.expect("model choices");
+                let values: Vec<&str> = options[0]["options"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter_map(|o| o["value"].as_str())
+                    .collect();
+                assert_eq!(values, ["fast", "sonnet", "openai/gpt-5"], "{resume:?}");
+            }
+            _ => unreachable!(),
+        }
+        session
+            .set_config_option("model", Value::from("openai/gpt-5"))
+            .unwrap();
+        session.stop();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+#[test]
 fn modes_options_and_commands_reach_the_ui() {
     let (session, events, dir) = start("modes", &[]);
     match events.wait("session ready", |e| {

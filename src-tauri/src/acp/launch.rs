@@ -28,6 +28,9 @@ pub struct AcpLaunch {
     /// `Some(dir)` when the session's working directory is known in advance (local Windows);
     /// `None` when the launch script reports it on stderr.
     pub session_cwd: Option<String>,
+    /// `_meta` of `session/new`, `session/load` and `session/resume` (e.g. Claude Code's
+    /// settings with the models of the conversation, #154).
+    pub session_meta: Option<serde_json::Value>,
 }
 
 /// POSIX single-quoted word.
@@ -200,6 +203,7 @@ pub fn launch_for(
                 env: vec![],
                 cwd: None,
                 session_cwd: None,
+                session_meta: None,
             }
         }
         ProfileKind::Ssh => {
@@ -221,6 +225,7 @@ pub fn launch_for(
                 env: vec![],
                 cwd: None,
                 session_cwd: None,
+                session_meta: None,
             }
         }
         ProfileKind::Container => {
@@ -259,6 +264,7 @@ pub fn launch_for(
                 env: spec.env,
                 cwd: None,
                 session_cwd: None,
+                session_meta: None,
             }
         }
         ProfileKind::Sandbox => {
@@ -282,6 +288,7 @@ pub fn launch_for(
                 env: vec![],
                 cwd: None,
                 session_cwd: None,
+                session_meta: None,
             }
         }
         // On Windows, local agents (npm `.cmd` shims included) are started through cmd.exe,
@@ -293,6 +300,7 @@ pub fn launch_for(
             env: profile_env,
             session_cwd: local_cwd.as_ref().map(|d| d.to_string_lossy().into_owned()),
             cwd: local_cwd,
+            session_meta: None,
         },
         _ => {
             // The login shell of a POSIX profile provides PATH; for other shells (pwsh) $SHELL stays.
@@ -311,6 +319,7 @@ pub fn launch_for(
                 env,
                 cwd: local_cwd,
                 session_cwd: None,
+                session_meta: None,
             }
         }
     }

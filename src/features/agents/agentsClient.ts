@@ -18,6 +18,10 @@ export interface Agent {
   args?: string[];
   /** Environment of the agent, terminal and conversation mode (settings). */
   env?: Record<string, string>;
+  /** Models to choose from: in a terminal with `modelArg`, in Claude's conversation mode (settings, #154). */
+  models?: string[];
+  /** The option that picks a model in a terminal (`--model`); null: no model choice there. */
+  modelArg?: string | null;
   /** Hidden in the Agents view (settings). */
   hidden?: boolean;
   /** Defined by Leverframe (not only in the user's agents.json). */
@@ -34,6 +38,8 @@ export interface AgentSettings {
   env: Record<string, string>;
   /** Conversation-mode program and arguments; null = the built-in ones. */
   acp: string[] | null;
+  /** Models to choose from (terminal and conversation); empty = none. */
+  models: string[];
   hidden: boolean;
 }
 

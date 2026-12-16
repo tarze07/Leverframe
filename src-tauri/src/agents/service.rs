@@ -27,6 +27,10 @@ pub struct AgentView {
     pub args: Vec<String>,
     /// Environment of the agent (settings).
     pub env: BTreeMap<String, String>,
+    /// Models to choose from (settings, #154).
+    pub models: Vec<String>,
+    /// The option that picks a model in a terminal (`--model`); `None`: no choice there.
+    pub model_arg: Option<String>,
     /// Hidden in the view (settings).
     pub hidden: bool,
     /// Defined by Leverframe (not only in the user's `agents.json`).
@@ -106,6 +110,8 @@ impl AgentService {
                     }),
                     args: a.args.clone(),
                     env: a.env.clone(),
+                    models: a.models.clone(),
+                    model_arg: a.model_arg.clone(),
                     hidden: a.hidden,
                     builtin: builtin_of(&a.id).is_some(),
                     default_acp: builtin_of(&a.id)
@@ -192,6 +198,7 @@ mod tests {
             )]
             .into(),
             acp: Some(vec!["opencode".into(), "acp".into(), "--print-logs".into()]),
+            models: vec!["gpt-5".into()],
             hidden: false,
         };
         svc.save_settings("opencode", &settings).unwrap();
@@ -199,6 +206,7 @@ mod tests {
         let oc = state.agents.iter().find(|a| a.id == "opencode").unwrap();
         assert_eq!(oc.args, settings.args);
         assert_eq!(oc.env, settings.env);
+        assert_eq!(oc.models, ["gpt-5"]);
         assert_eq!(oc.acp.as_ref().unwrap().args, ["acp", "--print-logs"]);
         assert_eq!(
             oc.default_acp.as_deref(),
